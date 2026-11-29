@@ -1,0 +1,13 @@
+data/
+node_modules/
+.DS_Store
+Thumbs.db
+
+# 启动器构建产物 / 生成物
+launcher/web/*
+!launcher/web/README.txt
+launcher/assets/chromium.zip
+launcher/vendor/chromium/
+launcher/dist/
+launcher/*.exe
+launcher/*.syso
