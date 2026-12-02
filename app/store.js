@@ -30,8 +30,8 @@
   }
   function empty() {
     return {
-      layouts: {}, devices: {}, bindings: {}, sensors: {}, fullscreen: {},
-      mapProviders: {},
+      layouts: {}, devices: {}, bindings: {}, sensors: {}, hardware: {},
+      fullscreen: {}, mapProviders: {},
       meta: { since: 0, applied: {} }
     };
   }
@@ -53,6 +53,7 @@
         if (o && o.layouts && o.devices && o.bindings && o.meta) state = o;
         if (!state.meta.applied) state.meta.applied = {};
         if (!state.sensors) state.sensors = {};
+        if (!state.hardware) state.hardware = {};
         if (!state.fullscreen) state.fullscreen = {};
         if (!state.mapProviders) state.mapProviders = {};
       }
@@ -146,7 +147,31 @@
         key = String(p.key || p.name || '').slice(0, 40);
         if (!key) return;
         d = { key: key, value: p.value, ts: ts, uid: uid, opId: p._op || '' };
+        if (p.distance_mm != null) d.distance_mm = p.distance_mm;
+        if (p.targets != null) d.targets = p.targets;
+        if (p.count != null) d.count = p.count;
+        if (Array.isArray(p.track)) d.track = p.track;
         if (newer(state.sensors[key])) state.sensors[key] = d;
+        break;
+
+      case 'hardware.set':
+        id = String(p.id || '').slice(0, 64);
+        if (!id) return;
+        d = {
+          id: id,
+          deviceUid: String(p.deviceUid || '').slice(0, 64),
+          kind: String(p.kind || 'serial').slice(0, 32),
+          name: String(p.name || '').slice(0, 80),
+          params: (p.params && typeof p.params === 'object') ? p.params : {},
+          ts: ts, uid: uid, opId: p._op || ''
+        };
+        if (newer(state.hardware[id])) state.hardware[id] = d;
+        break;
+
+      case 'hardware.delete':
+        id = String(p.id || '').slice(0, 64);
+        if (!id) return;
+        if (newer(state.hardware[id])) delete state.hardware[id];
         break;
 
       case 'device.fullscreen':
@@ -290,6 +315,13 @@
     bindings: function () { return state.bindings; },
     bindingFor: function (uid) { return state.bindings[uid] || null; },
     sensors: function () { return state.sensors; },
+    hardware: function () {
+      return Object.keys(state.hardware).map(function (k) { return state.hardware[k]; });
+    },
+    hardwareFor: function (deviceUid) {
+      return Object.keys(state.hardware).map(function (k) { return state.hardware[k]; })
+        .filter(function (h) { return h.deviceUid === deviceUid; });
+    },
     fullscreen: function () { return state.fullscreen; },
     mapProviders: function () { return state.mapProviders; },
     publish: publish,

@@ -11,3 +11,10 @@ launcher/vendor/chromium/
 launcher/dist/
 launcher/*.exe
 launcher/*.syso
+
+# C# 客户端生成物
+client/web/
+client/packages/
+client/bin/
+client/obj/
+client/*.user

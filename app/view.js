@@ -1,24 +1,23 @@
 /* ============================================================
-   Castboard · Layout → 前端
-   把本机绑定的 Layout 交给 layout-runtime；网格编辑器打开时暂停自动 apply，
-   关闭时强制恢复一次。传感器状态变化也会触发规则重算。
+   Castboard · Layout → 镜子
+   把本机绑定的 Layout 交给 layout-runtime（控件库渲染）。
+   制作器打开时暂停自动 apply；每秒 tick 一次刷新时钟/雷达等控件；
+   收到 castboard:route 时把路线喂给地图控件。
    ============================================================ */
 (function () {
   'use strict';
 
   var store = window.CastboardStore;
   var runtime = window.CastboardLayoutRuntime;
-  var theme = window.CastboardTheme;
   var TS = window.TornierService || { uid: 'v-local' };
   var lastSig = '';
 
   function apply(force) {
-    if (!force && window.CastboardLayoutEditor && window.CastboardLayoutEditor.isOpen()) return;
+    if (!force && window.CastboardStudio && window.CastboardStudio.isOpen()) return;
     var b = store.bindingFor(TS.uid);
     var l = b && store.get().layouts[b.layoutId];
     if (!l || l.deleted) {
       runtime.restore();
-      if (theme) theme.setSeed(theme.defaultSeed);
       lastSig = '';
       return;
     }
@@ -32,5 +31,11 @@
   window.addEventListener('castboard:change', function () { apply(false); });
   window.addEventListener('castboard:sync', function () { apply(false); });
   window.addEventListener('castboard:editorclose', function () { apply(true); });
+  window.addEventListener('castboard:route', function (e) {
+    runtime.setRoute(e.detail);
+    runtime.tick();
+  });
+
+  setInterval(function () { runtime.tick(); }, 1000);
   apply(true);
 })();

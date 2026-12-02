@@ -1,0 +1,37 @@
+<Project Sdk="Microsoft.NET.Sdk.WindowsDesktop">
+  <!--
+    Castboard 独立客户端（Win7 兼容）
+    SDK-style 工程：一条 `dotnet build -c Release` 即可编译（net48 + CefSharp 109）。
+    依赖：CefSharp.WinForms 109.1.110（最后一个支持 Win7/8/8.1 的 CEF 封装）
+    运行时：.NET Framework 4.8，需 Visual C++ 2019 Redistributable。
+  -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <LangVersion>latest</LangVersion>
+    <PlatformTarget>x64</PlatformTarget>
+    <Prefer32Bit>false</Prefer32Bit>
+    <AssemblyName>Castboard</AssemblyName>
+    <RootNamespace>Castboard.Client</RootNamespace>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="CefSharp.WinForms" Version="109.1.110" />
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
+    <!-- 没有 VS 的机器也能编 net48：引用程序集从 NuGet 拉取 -->
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies.net48" Version="1.0.3" PrivateAssets="All" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Reference Include="System" />
+    <Reference Include="System.Core" />
+    <Reference Include="System.Drawing" />
+    <Reference Include="System.Windows.Forms" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Content Include="web\**\*" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

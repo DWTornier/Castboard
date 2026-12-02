@@ -91,7 +91,8 @@ $env:GOARCH = $Arch
 $env:CGO_ENABLED = '0'
 Push-Location $Launcher
 try {
-  & $GoExe build -trimpath -ldflags '-s -w' -o (Join-Path $Dist 'castboard.exe') .
+  # -H windowsgui：无控制台窗口，双击不再弹黑窗
+  & $GoExe build -trimpath -ldflags '-s -w -H windowsgui' -o (Join-Path $Dist 'castboard.exe') .
   if ($LASTEXITCODE -ne 0) { throw "go build 失败，退出码 $LASTEXITCODE" }
 } finally { Pop-Location }
 

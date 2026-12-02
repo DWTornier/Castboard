@@ -81,4 +81,31 @@
   window.TORNIER_SERVICE_KEY = cfg.service;
   window.TORNIER_SERVICE_GROUP = cfg.group;
   window.TORNIER_SERVICE_ENDPOINT = cfg.endpoint;
+
+  /* ---------- 宿主桥（CefSharp 异步绑定） ----------
+     宿主开了 Legacy 绑定时 window.CastboardNative 页面加载前就在；
+     否则用 CefSharp.BindObjectAsync 兜底。方法调用都返回 Promise。 */
+  var nativeReady = null;
+  function native() {
+    if (window.CastboardNative) return Promise.resolve(window.CastboardNative);
+    if (!nativeReady) {
+      nativeReady = (window.CefSharp && window.CefSharp.BindObjectAsync)
+        ? window.CefSharp.BindObjectAsync('CastboardNative')
+            .then(function () { return window.CastboardNative || null; })
+            .catch(function () { return null; })
+        : Promise.resolve(null);
+    }
+    return nativeReady;
+  }
+  window.CastboardHost = {
+    available: function () { return !!(window.CastboardNative || window.CefSharp); },
+    call: function (method) {
+      var args = Array.prototype.slice.call(arguments, 1);
+      return native().then(function (n) {
+        if (!n || typeof n[method] !== 'function') return undefined;
+        return n[method].apply(n, args);
+      }).catch(function () { return undefined; });
+    }
+  };
+  native();
 })();
