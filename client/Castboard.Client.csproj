@@ -15,6 +15,8 @@
     <AssemblyName>Castboard</AssemblyName>
     <RootNamespace>Castboard.Client</RootNamespace>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <!-- exe 资源管理器图标（与窗口标题栏 / 任务栏一致） -->
+    <ApplicationIcon>castboard.ico</ApplicationIcon>
   </PropertyGroup>
 
   <ItemGroup>
@@ -33,5 +35,6 @@
 
   <ItemGroup>
     <Content Include="web\**\*" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="castboard.ico" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

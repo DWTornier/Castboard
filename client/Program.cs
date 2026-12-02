@@ -111,6 +111,22 @@ namespace Castboard.Client
         }
     }
 
+    internal static class AppIcon
+    {
+        private static Icon _icon;
+        public static Icon Get()
+        {
+            if (_icon != null) return _icon;
+            try
+            {
+                var p = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "castboard.ico");
+                _icon = File.Exists(p) ? new Icon(p) : null;
+            }
+            catch { _icon = null; }
+            return _icon;
+        }
+    }
+
     // 主界面窗口：无边框、中等大小，加载主界面（设备 + 制作器）
     public class MainForm : Form
     {
@@ -122,6 +138,7 @@ namespace Castboard.Client
             BackColor = Color.FromArgb(54, 52, 57);
             StartPosition = FormStartPosition.CenterScreen;
             Size = new Size(1180, 800);
+            Icon = AppIcon.Get();          // 任务栏 / Alt-Tab 图标
             Browser = new ChromiumWebBrowser("http://127.0.0.1:8787/") { Dock = DockStyle.Fill };
             Controls.Add(Browser);
         }
@@ -139,6 +156,7 @@ namespace Castboard.Client
             Bounds = Screen.PrimaryScreen.Bounds;
             TopMost = true;
             ShowInTaskbar = false;
+            Icon = AppIcon.Get();
             KeyPreview = true;
             KeyDown += (s, e) => { if (e.KeyCode == Keys.Escape) Hide(); };
             Browser = new ChromiumWebBrowser("http://127.0.0.1:8787/?mirror=1") { Dock = DockStyle.Fill };

@@ -534,8 +534,15 @@
     var mode = el('button', 'icn');
     refreshModeBtn(mode);
     mode.addEventListener('click', function () { toggleDayNight(mode); });
+
+    // 设置齿轮：右对齐（与左侧两个图标分开）
+    var gear = el('button', 'icn dv-settings-btn');
+    gear.id = 'dvSettings';
+    gear.appendChild(icon('settings'));
+
     foot.appendChild(fs);
     foot.appendChild(mode);
+    foot.appendChild(gear);
     return foot;
   }
 
@@ -563,6 +570,7 @@
     side.appendChild(tree);
     side.appendChild(buildFoot());
     root.appendChild(side);
+    root.appendChild(buildResizer());
 
     var main = el('div', 'dv-main');
     var stHost = el('div');
@@ -570,6 +578,43 @@
     if (studio) stHost.appendChild(studio);
     main.appendChild(stHost);
     root.appendChild(main);
+  }
+
+  /* 侧栏与制作器之间的可拖动分隔条：宽度写进 --sidebar-width 并持久化 */
+  function buildResizer() {
+    var bar = el('div', 'dv-resizer');
+    bar.setAttribute('data-tip', '拖动调整侧栏宽度');
+    bar.addEventListener('pointerdown', function (e) {
+      if (e.button !== 0) return;
+      e.preventDefault();
+      bar.setPointerCapture(e.pointerId);
+      bar.classList.add('dragging');
+      var startX = e.clientX;
+      var startW = parseFloat(getComputedStyle(document.body).getPropertyValue('--sidebar-width')) || 240;
+      function move(ev) {
+        var w = Math.max(180, Math.min(480, startW + ev.clientX - startX));
+        document.body.style.setProperty('--sidebar-width', w + 'px');
+      }
+      function up(ev) {
+        bar.classList.remove('dragging');
+        try { bar.releasePointerCapture(ev.pointerId); } catch (err) {}
+        bar.removeEventListener('pointermove', move);
+        bar.removeEventListener('pointerup', up);
+        bar.removeEventListener('pointercancel', up);
+        try {
+          localStorage.setItem('castboard.sidebarWidth',
+            String(parseFloat(getComputedStyle(document.body).getPropertyValue('--sidebar-width')) || 240));
+        } catch (err) {}
+      }
+      bar.addEventListener('pointermove', move);
+      bar.addEventListener('pointerup', up);
+      bar.addEventListener('pointercancel', up);
+    });
+    bar.addEventListener('dblclick', function () {
+      document.body.style.removeProperty('--sidebar-width');
+      try { localStorage.removeItem('castboard.sidebarWidth'); } catch (e) {}
+    });
+    return bar;
   }
 
   function structuralSig() {
@@ -584,6 +629,14 @@
   }
 
   /* ---------- 启动 ---------- */
+  // 恢复上次拖动的侧栏宽度
+  (function () {
+    try {
+      var w = parseFloat(localStorage.getItem('castboard.sidebarWidth'));
+      if (w >= 180 && w <= 480) document.body.style.setProperty('--sidebar-width', w + 'px');
+    } catch (e) {}
+  })();
+
   window.CastboardDevices = { render: render, addHardware: openAddHardware };
 
   store.on('change', refresh);

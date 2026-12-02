@@ -173,8 +173,17 @@
   function propInput(label, key, value, type) {
     var wrap = node('div', { class: 'st-prop' });
     wrap.appendChild(node('label', { text: label }));
-    var inp = node('input', { type: type || 'text', value: value === undefined ? '' : value });
-    inp.addEventListener('change', function () { updateProp(key, this.value); });
+    // 中文语料值（控件名、城市、天气描述等）在英文界面下也要显示成英文，
+    // 但保存时仍写回原始值，避免把布局数据翻译掉。
+    var raw = value === undefined ? '' : value;
+    var shown = (window.CastboardI18n && window.CastboardI18n.get() === 'en')
+      ? window.CastboardI18n.tr(String(raw)) : String(raw);
+    var inp = node('input', { type: type || 'text', value: shown });
+    inp.__cbRawValue = String(raw);
+    inp.addEventListener('change', function () {
+      // 用户没真正改动时，写回原始值，避免把翻译后的英文存进布局数据
+      updateProp(key, this.value === shown ? raw : this.value);
+    });
     wrap.appendChild(inp);
     return wrap;
   }
