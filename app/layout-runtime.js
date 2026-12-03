@@ -1,19 +1,17 @@
 /* ============================================================
    Castboard · Layout 运行时（控件库渲染 + 传感器规则）
-   不再依赖旧的 Helvetica 手写节点，镜子内容完全由控件库生成。
-   elements: [{ id, type, name, col,row,colSpan,rowSpan, anchor,
-                visible, z, font:{family,size,weight,color}, props:{...} }]
-   rules:    [{ id, when:{sensor,equals,forMs}, set:{...}, hideOthers, packOthers }]
+   把 layout.elements 渲染成 1080×1920 舞台里的真实控件。
+
+   可创建独立实例（create）：
+     - 默认实例绑 #stage，供镜子窗口 / view.js 使用；
+     - 编辑器模拟层用 create(simEl, { seedTarget: simEl }) 单独渲染一份，
+       字体 / 间距 / 锚点与镜子完全一致，只是整体被 transform 缩小。
    ============================================================ */
 (function () {
   'use strict';
 
   var W = window.CastboardWidgets;
   var STAGE_W = 1080, STAGE_H = 1920;
-  var stage = null, container = null, nodes = {}, active = false;
-  var pendingTimer = 0, lastArgs = null, lastSeed = '', lastScalars = '', lastRoute = null;
-  var lastState = { activeRules: [], elements: [], boxes: {} };
-
   var ANCHORS = ['fill', 'top-left', 'top-center', 'top-right', 'center-left',
     'center', 'center-right', 'bottom-left', 'bottom-center', 'bottom-right'];
 
@@ -50,17 +48,6 @@
           packOthers: 'top' }
       ]
     };
-  }
-
-  function ensureContainer() {
-    if (!stage) stage = $id('stage');
-    if (!container && stage) {
-      container = document.createElement('div');
-      container.id = 'cbMirror';
-      container.className = 'cb-mirror';
-      stage.appendChild(container);
-    }
-    return container;
   }
 
   function sensorInfo(sensors, key) {
@@ -123,101 +110,140 @@
     return { display: 'flex', alignItems: ai, justifyContent: jc, textAlign: ta };
   }
 
-  function applyScalars(layout) {
-    var sig = JSON.stringify([layout.seed, layout.accent]);
-    if (sig === lastScalars) return;
-    lastScalars = sig;
-    var seed = layout.seed || layout.accent || (window.CastboardTheme ? window.CastboardTheme.defaultSeed : '#6750a4');
-    if (seed !== lastSeed && window.CastboardTheme) { window.CastboardTheme.setSeed(seed); lastSeed = seed; }
-  }
+  /* ---------- 独立运行时实例 ---------- */
+  function createRuntime(container, opts) {
+    opts = opts || {};
+    var nodes = {}, active = false;
+    var pendingTimer = 0, lastArgs = null, lastRoute = null, lastSeed = '', lastScalars = '';
+    var lastState = { activeRules: [], elements: [], boxes: {} };
 
-  function apply(layout, sensors) {
-    if (pendingTimer) { clearTimeout(pendingTimer); pendingTimer = 0; }
-    lastArgs = { layout: layout, sensors: sensors };
-    if (!layout || !Array.isArray(layout.elements)) {
+    function applyScalars(layout) {
+      var sig = JSON.stringify([layout.seed, layout.accent]);
+      if (sig === lastScalars) return;
+      lastScalars = sig;
+      var seed = layout.seed || layout.accent || (window.CastboardTheme ? window.CastboardTheme.defaultSeed : '#6750a4');
+      if (seed === lastSeed || !window.CastboardTheme) return;
+      lastSeed = seed;
+      // 模拟层把色板写到自己的容器，不污染整个客户端主题
+      if (opts.seedTarget) window.CastboardTheme.applyTo(opts.seedTarget, seed);
+      else window.CastboardTheme.setSeed(seed);
+    }
+
+    function apply(layout, sensors) {
+      if (pendingTimer) { clearTimeout(pendingTimer); pendingTimer = 0; }
+      lastArgs = { layout: layout, sensors: sensors };
+      if (!layout || !Array.isArray(layout.elements)) {
+        Object.keys(nodes).forEach(function (id) { var n = nodes[id]; if (n && n.parentNode) n.parentNode.removeChild(n); });
+        nodes = {}; lastState = { activeRules: [], elements: [], boxes: {} }; return lastState;
+      }
+      applyScalars(layout);
+      var ev = evaluate(layout, sensors || {});
+      var grid = layout.grid || { cols: 12, rows: 20, gap: 8 };
+      var boxes = {}, used = {};
+      ev.elements.forEach(function (el) {
+        var w = W.get(el.type);
+        if (!w) return;
+        used[el.id] = true;
+        var node = nodes[el.id];
+        if (!node) { node = W.create(el, { now: new Date(), sensors: sensors || {} }); if (node) nodes[el.id] = node; }
+        if (!node) return;
+        if (!node.parentNode) container.appendChild(node);
+        var box = boxFor(el, grid);
+        boxes[el.id] = box;
+        var s = node.style;
+        s.position = 'absolute';
+        s.left = box.left.toFixed(1) + 'px'; s.top = box.top.toFixed(1) + 'px';
+        s.width = box.width.toFixed(1) + 'px'; s.height = box.height.toFixed(1) + 'px';
+        s.zIndex = String(num(el.z, 1));
+        s.opacity = el.visible === false ? '0' : '1';
+        s.pointerEvents = el.visible === false ? 'none' : '';
+        s.overflow = 'hidden';
+        s.boxSizing = 'border-box';
+        var af = anchorFlex(el.anchor);
+        s.display = af.display; s.alignItems = af.alignItems; s.justifyContent = af.justifyContent;
+        s.textAlign = af.textAlign;
+        if (node.setAttribute) { node.setAttribute('data-cb-el', ''); node.setAttribute('data-cb-id', el.id); }
+        var f = (window.CastboardFonts ? window.CastboardFonts.cssFor(el.font) : null) || el.font || {};
+        s.fontFamily = f.family || '';
+        s.fontWeight = f.weight || '';
+        if (f.style) s.fontStyle = f.style;
+        s.color = f.color || '';
+        var size = num(f.size, 0);
+        if (size > 0) { s.fontSize = size + 'px'; if (node.classList) node.classList.add('cb-font-size'); }
+        else { s.fontSize = ''; if (node.classList) node.classList.remove('cb-font-size'); }
+      });
+      Object.keys(nodes).forEach(function (id) {
+        if (used[id]) return;
+        var n = nodes[id];
+        if (n && n.parentNode) n.parentNode.removeChild(n);
+        delete nodes[id];
+      });
+      lastState = { activeRules: ev.activeRules, elements: ev.elements, boxes: boxes };
+      if (ev.pendingMs < Infinity) {
+        pendingTimer = setTimeout(function () {
+          pendingTimer = 0;
+          if (lastArgs) apply(lastArgs.layout, lastArgs.sensors);
+        }, Math.max(50, Math.min(ev.pendingMs, 300000)));
+      }
+      return lastState;
+    }
+
+    function tick() {
+      var sensors = window.CastboardStore ? window.CastboardStore.sensors() : {};
+      var now = new Date();
+      var els = lastState.elements || [];
+      for (var i = 0; i < els.length; i++) {
+        var el = els[i], node = nodes[el.id];
+        if (node) W.update(node, el, { now: now, sensors: sensors, route: lastRoute });
+      }
+    }
+
+    function restore() {
       Object.keys(nodes).forEach(function (id) { var n = nodes[id]; if (n && n.parentNode) n.parentNode.removeChild(n); });
-      nodes = {}; lastState = { activeRules: [], elements: [], boxes: {} }; return lastState;
+      nodes = {};
+      if (container && container.parentNode) container.parentNode.removeChild(container);
+      active = false;
+      lastState = { activeRules: [], elements: [], boxes: {} };
     }
-    ensureContainer();
-    applyScalars(layout);
-    var ev = evaluate(layout, sensors || {});
-    var grid = layout.grid || { cols: 12, rows: 20, gap: 8 };
-    var boxes = {}, used = {};
-    ev.elements.forEach(function (el) {
-      var w = W.get(el.type);
-      if (!w) return;
-      used[el.id] = true;
-      var node = nodes[el.id];
-      if (!node) { node = W.create(el, { now: new Date(), sensors: sensors || {} }); if (node) nodes[el.id] = node; }
-      if (!node) return;
-      if (!node.parentNode) container.appendChild(node);
-      var box = boxFor(el, grid);
-      boxes[el.id] = box;
-      var s = node.style;
-      s.position = 'absolute';
-      s.left = box.left.toFixed(1) + 'px'; s.top = box.top.toFixed(1) + 'px';
-      s.width = box.width.toFixed(1) + 'px'; s.height = box.height.toFixed(1) + 'px';
-      s.zIndex = String(num(el.z, 1));
-      s.opacity = el.visible === false ? '0' : '1';
-      s.pointerEvents = el.visible === false ? 'none' : '';
-      s.overflow = 'hidden';
-      s.boxSizing = 'border-box';
-      var af = anchorFlex(el.anchor);
-      s.display = af.display; s.alignItems = af.alignItems; s.justifyContent = af.justifyContent;
-      s.textAlign = af.textAlign;
-      if (node.setAttribute) { node.setAttribute('data-cb-el', ''); node.setAttribute('data-cb-id', el.id); }
-      var f = (window.CastboardFonts ? window.CastboardFonts.cssFor(el.font) : null) || el.font || {};
-      s.fontFamily = f.family || '';
-      s.fontWeight = f.weight || '';
-      if (f.style) s.fontStyle = f.style;
-      s.color = f.color || '';
-      var size = num(f.size, 0);
-      if (size > 0) { s.fontSize = size + 'px'; if (node.classList) node.classList.add('cb-font-size'); }
-      else { s.fontSize = ''; if (node.classList) node.classList.remove('cb-font-size'); }
-    });
-    Object.keys(nodes).forEach(function (id) {
-      if (used[id]) return;
-      var n = nodes[id];
-      if (n && n.parentNode) n.parentNode.removeChild(n);
-      delete nodes[id];
-    });
-    lastState = { activeRules: ev.activeRules, elements: ev.elements, boxes: boxes };
-    if (ev.pendingMs < Infinity) {
-      pendingTimer = setTimeout(function () {
-        pendingTimer = 0;
-        if (lastArgs) apply(lastArgs.layout, lastArgs.sensors);
-      }, Math.max(50, Math.min(ev.pendingMs, 300000)));
-    }
-    return lastState;
+
+    return {
+      apply: apply, tick: tick, restore: restore,
+      setRoute: function (r) { lastRoute = r; },
+      state: function () { return lastState; },
+      get boxes() { return lastState.boxes; }
+    };
   }
 
-  function tick() {
-    var sensors = window.CastboardStore ? window.CastboardStore.sensors() : {};
-    var now = new Date();
-    var els = lastState.elements || [];
-    for (var i = 0; i < els.length; i++) {
-      var el = els[i], node = nodes[el.id];
-      if (node) W.update(node, el, { now: now, sensors: sensors, route: lastRoute });
+  /* ---------- 默认实例：绑 #stage（镜子窗口） ---------- */
+  var stageContainer = null, defaultRt = null;
+  function ensureStageContainer() {
+    if (!stageContainer) {
+      var stage = $id('stage');
+      if (stage) {
+        stageContainer = document.createElement('div');
+        stageContainer.id = 'cbMirror';
+        stageContainer.className = 'cb-mirror';
+        stage.appendChild(stageContainer);
+      }
     }
+    return stageContainer;
   }
-
-  function preview(model) {
-    var sensors = window.CastboardStore ? window.CastboardStore.sensors() : {};
-    return apply(model, sensors);
-  }
-  function restore() {
-    Object.keys(nodes).forEach(function (id) { var n = nodes[id]; if (n && n.parentNode) n.parentNode.removeChild(n); });
-    nodes = {};
-    if (container && container.parentNode) container.parentNode.removeChild(container);
-    container = null; active = false;
-    lastState = { activeRules: [], elements: [], boxes: {} };
+  function defaultRuntime() {
+    if (!defaultRt) defaultRt = createRuntime(ensureStageContainer(), {});
+    return defaultRt;
   }
   function reapply() { try { window.dispatchEvent(new CustomEvent('castboard:editorclose')); } catch (e) { } }
 
   window.CastboardLayoutRuntime = {
-    defaults: defaults, anchors: ANCHORS,
-    apply: apply, preview: preview, restore: restore, reapply: reapply, tick: tick,
-    setRoute: function (r) { lastRoute = r; },
-    state: function () { return lastState; }
+    defaults: defaults, anchors: ANCHORS, boxFor: boxFor, evaluate: evaluate,
+    STAGE_W: STAGE_W, STAGE_H: STAGE_H,
+    create: createRuntime,
+    apply: function (l, s) { return defaultRuntime().apply(l, s); },
+    preview: function (m) { return defaultRuntime().apply(m, window.CastboardStore ? window.CastboardStore.sensors() : {}); },
+    restore: function () { if (defaultRt) defaultRt.restore(); defaultRt = null; stageContainer = null; },
+    reapply: reapply,
+    tick: function () { if (defaultRt) defaultRt.tick(); },
+    setRoute: function (r) { if (defaultRt) defaultRt.setRoute(r); },
+    state: function () { return defaultRt ? defaultRt.state() : { activeRules: [], elements: [], boxes: {} }; }
   };
 })();

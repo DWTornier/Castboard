@@ -35,7 +35,7 @@ input, select, textarea { font: inherit; color: inherit; }
   transform: translate(-50%,-50%) scale(var(--mirror-scale,1)); transform-origin: center;
   overflow: hidden; background: #000;
 }
-#cbMirror { position: absolute; inset: 0; }
+#cbMirror { position: absolute; inset: 0; container-type: size; }
 #client { display: none; position: fixed; inset: 0; flex-direction: column; }
 body.view-client #stage { display: none; }
 body.view-client #client { display: flex; }
@@ -564,51 +564,43 @@ input[type=checkbox] { accent-color: var(--md-accent-color); }
 .st-center { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: center; padding: 8px 16px 20px; overflow: hidden; }
 .st-canvas {
   position: relative; height: 100%; width: auto; max-width: 100%; aspect-ratio: 1080 / 1920; flex: none;
-  background: var(--cb-canvas-bg);
-  background-image: linear-gradient(to right, var(--cb-grid) 1px, transparent 1px),
-    linear-gradient(to bottom, var(--cb-grid) 1px, transparent 1px);
+  background: #000; border-radius: 16px; box-shadow: var(--md-card-shadow);
+  touch-action: none; overflow: hidden;
+}
+/* 两层画布：模拟层（整块镜子缩小）+ UI 层（边界/拖拽），共用同一缩放 */
+.st-stage-wrap {
+  position: absolute; left: 0; top: 0; width: 1080px; height: 1920px;
+  transform-origin: 0 0; pointer-events: none;
+}
+.st-sim {
+  position: absolute; inset: 0; overflow: hidden; background: #000;
+  container-type: size; /* 让控件的 cqw/cqh 相对 1080×1920 舞台，和镜子一致 */
+}
+.st-sim .wgt { pointer-events: none; }
+.st-ui { position: absolute; inset: 0; z-index: 5; pointer-events: auto; }
+/* 舞台网格线 */
+.st-ui {
+  background-image: linear-gradient(to right, rgba(208,188,255,.08) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(208,188,255,.08) 1px, transparent 1px);
   background-size: calc(100% / var(--st-cols,12)) calc(100% / var(--st-rows,20));
-  border-radius: 16px; box-shadow: var(--md-card-shadow); touch-action: none;
-  color: var(--cb-el-fg);
 }
 .st-el {
-  position: absolute; border-radius: 10px; border: 2px solid var(--cb-el-border);
-  background: var(--cb-el-bg); color: var(--cb-el-fg);
-  padding: 0; font-size: 11px; cursor: grab; overflow: hidden;
+  position: absolute; border-radius: 8px; border: 1.5px solid var(--cb-el-border);
+  background: transparent; color: var(--cb-el-fg);
+  padding: 0; cursor: grab; box-sizing: border-box;
 }
-.st-el.sel { background: var(--cb-el-sel); color: var(--cb-el-sel-fg); border-color: var(--md-accent-color); z-index: 2; }
+.st-el.sel { border-color: var(--md-accent-color); background: rgba(var(--md-accent-color-rgb), .10); z-index: 2; }
 .st-el.snap { box-shadow: 0 0 0 3px rgba(208,188,255,.35); }
-.st-el.hidden-el { opacity: .38; }
+.st-el.hidden-el { opacity: .5; }
 .st-el .lbl {
-  position: absolute; left: 4px; top: 3px; z-index: 2; pointer-events: none;
+  position: absolute; left: 3px; top: 3px; z-index: 2; pointer-events: none;
   font-size: 9px; line-height: 1; padding: 3px 5px; border-radius: 5px;
   background: rgba(var(--md-accent-color-rgb), .55); color: #fff;
   opacity: 0; transition: opacity .15s ease;
 }
 .st-el.sel .lbl, .st-el:hover .lbl { opacity: 1; }
-.st-preview .wgt-date .d2 { margin-top: 0; }
 .st-handle { position: absolute; right: -2px; bottom: -2px; width: 16px; height: 16px; z-index: 3;
   border-radius: 4px 0 8px 0; background: var(--cb-el-border); cursor: nwse-resize; }
-
-/* 画布里渲染真实控件：按 em 缩放，避免镜像画布上的 vw 字号撑爆小格子 */
-.st-preview {
-  position: absolute; inset: 0; overflow: hidden; pointer-events: none;
-  display: flex; font-size: clamp(8px, 1.05vw, 14px);
-}
-.st-preview .wgt { width: 100%; height: 100%; }
-.st-preview .wgt-clock .h, .st-preview .wgt-clock .m { font-size: 2.6em; }
-.st-preview .wgt-clock .c { font-size: 2em; }
-.st-preview .wgt-clock .s { font-size: .8em; }
-.st-preview .wgt-date .d1 { font-size: 1.3em; }
-.st-preview .wgt-date .d2 { font-size: .85em; }
-.st-preview .wgt-weather .city { font-size: .85em; }
-.st-preview .wgt-weather .temp { font-size: 2.6em; }
-.st-preview .wgt-weather .desc { font-size: .95em; }
-.st-preview .wgt-map .m-head { font-size: 1em; }
-.st-preview .wgt-map .m-meta { font-size: .8em; }
-.st-preview .wgt-text { font-size: 1.2em; }
-.st-preview .wgt-radar .lbl { font-size: .95em; }
-.st-preview .wgt-radar .dot { width: .7em; height: .7em; }
 
 .st-prop { margin-bottom: 10px; }
 .st-prop > label { display: block; font-size: 12px; font-weight: 600; color: var(--cb-label); margin-bottom: 4px; }
@@ -643,32 +635,34 @@ input[type=checkbox] { accent-color: var(--md-accent-color); }
 .st-switch:hover .st-switch-track { box-shadow: 0 0 0 4px rgba(var(--md-accent-color-rgb), .08); }
 .st-switch-label { font-size: 12px; font-weight: 600; color: var(--cb-label); }
 
-/* ---------------- 控件库渲染（镜子） ---------------- */
+/* ---------------- 控件库渲染（镜子） ----------------
+   字号一律用 cqw/cqh（相对 1080×1920 舞台容器），这样同一个控件在
+   全屏镜子与编辑器模拟层里的字大小完全一致——编辑器只是把整块舞台缩小。 */
 .wgt { width: 100%; height: 100%; overflow: hidden; }
 .wgt-clock { display: flex; align-items: center; justify-content: center; }
 .wgt-clock .t { font-weight: 700; letter-spacing: -.04em; line-height: .9; display: flex; align-items: baseline; }
-.wgt-clock .h, .wgt-clock .m { font-size: clamp(40px, 7.2vw, 150px); }
-.wgt-clock .c { font-size: clamp(30px, 5vw, 110px); opacity: .5; margin: 0 .05em; }
-.wgt-clock .s { font-size: clamp(14px, 2vw, 36px); margin-left: .15em; color: var(--md-on-surface-variant); transition: opacity .2s; }
+.wgt-clock .h, .wgt-clock .m { font-size: clamp(40px, 7.2cqw, 150px); }
+.wgt-clock .c { font-size: clamp(30px, 5cqw, 110px); opacity: .5; margin: 0 .05em; }
+.wgt-clock .s { font-size: clamp(14px, 2cqw, 36px); margin-left: .15em; color: var(--md-on-surface-variant); transition: opacity .2s; }
 .wgt-date { display: flex; flex-direction: column; justify-content: center; }
-.wgt-date .d1 { font-size: clamp(16px, 2.4vw, 30px); font-weight: 600; }
-.wgt-date .d2 { font-size: clamp(11px, 1.6vw, 18px); color: var(--md-on-surface-variant); margin-top: 4px; }
+.wgt-date .d1 { font-size: clamp(16px, 2.4cqw, 30px); font-weight: 600; }
+.wgt-date .d2 { font-size: clamp(11px, 1.6cqw, 18px); color: var(--md-on-surface-variant); margin-top: 4px; }
 .wgt-weather { display: flex; flex-direction: column; justify-content: center; padding: 8px 4px; }
-.wgt-weather .city { font-size: clamp(11px, 1.5vw, 18px); color: var(--md-on-surface-variant); }
-.wgt-weather .temp { font-size: clamp(36px, 6vw, 120px); font-weight: 700; letter-spacing: -.04em; line-height: .95; }
-.wgt-weather .desc { font-size: clamp(12px, 2vw, 22px); color: var(--md-on-surface-variant); }
+.wgt-weather .city { font-size: clamp(11px, 1.5cqw, 18px); color: var(--md-on-surface-variant); }
+.wgt-weather .temp { font-size: clamp(36px, 6cqw, 120px); font-weight: 700; letter-spacing: -.04em; line-height: .95; }
+.wgt-weather .desc { font-size: clamp(12px, 2cqw, 22px); color: var(--md-on-surface-variant); }
 .wgt-map { position: relative; }
 .wgt-map svg { position: absolute; inset: 0; width: 100%; height: 100%; }
 .wgt-map .route { fill: none; stroke: var(--md-primary); stroke-width: 2.2; stroke-linecap: round; }
 .wgt-map .a, .wgt-map .b { fill: var(--md-primary); }
-.wgt-map .m-head { position: absolute; left: 12px; top: 10px; font-size: clamp(12px, 2vw, 22px); font-weight: 600; }
+.wgt-map .m-head { position: absolute; left: 12px; top: 10px; font-size: clamp(12px, 2cqw, 22px); font-weight: 600; }
 .wgt-map .arr { opacity: .5; margin: 0 .4em; }
-.wgt-map .m-meta { position: absolute; left: 12px; bottom: 10px; display: flex; gap: 14px; font-size: clamp(11px, 1.8vw, 18px); color: var(--md-on-surface-variant); }
-.wgt-text { display: flex; align-items: center; padding: 4px 6px; font-size: clamp(14px, 2.4vw, 30px); }
+.wgt-map .m-meta { position: absolute; left: 12px; bottom: 10px; display: flex; gap: 14px; font-size: clamp(11px, 1.8cqw, 18px); color: var(--md-on-surface-variant); }
+.wgt-text { display: flex; align-items: center; padding: 4px 6px; font-size: clamp(14px, 2.4cqw, 30px); }
 .wgt-radar { display: flex; align-items: center; gap: 10px; }
 .wgt-radar .dot { width: 14px; height: 14px; border-radius: 50%; background: var(--md-outline); transition: background .3s; }
 .wgt-radar .dot.on { background: #7ee2a0; box-shadow: 0 0 10px #7ee2a0; }
-.wgt-radar .lbl { font-size: clamp(12px, 2vw, 24px); font-weight: 600; }
+.wgt-radar .lbl { font-size: clamp(12px, 2cqw, 24px); font-weight: 600; }
 .wgt-spacer { border: 1px dashed var(--md-outline-variant); border-radius: var(--md-shape-md); }
 
 .placeholder { padding: 24px; color: var(--md-on-surface-variant); font-size: 13px; }

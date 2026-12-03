@@ -1,8 +1,12 @@
 /* ============================================================
    Castboard · 制作器（手机主屏式）
-   左侧控件库点选/拖入，中间网格吸附画布内直接渲染真实控件（实时预览），
-   右侧改字体（内置字体库 家族+变体）/锚点/参数/逻辑规则/避让。
-   每次改动都 debounce 发布 layout.set + layout.bind，镜子窗口随即同步。
+   画布分两层：
+     · 模拟层（.st-sim）：用独立 runtime 实例把整块 1080×1920 舞台
+       按比例缩小渲染——就是「全屏模式缩小」，控件字体/间距/锚点与镜子
+       完全一致（字号用 cqw 相对舞台，两处天然同款）。
+     · UI 层（.st-ui）：只画网格 + 控件边界 + 选中高亮 + 拖拽/缩放手柄，
+       不参与视觉内容，保证所见即所得。
+   改动 debounce 发布 layout.set + layout.bind，镜子窗口随即同步。
    ============================================================ */
 (function () {
   'use strict';
@@ -11,7 +15,8 @@
   var TS = window.TornierService || { uid: 'v-local' };
   var F = window.CastboardFonts;
   var root = null, model = null, selected = null, onSave = null, openFlag = false, drag = null;
-  var currentId = null, publishTimer = 0, previewNodes = [];
+  var currentId = null, publishTimer = 0;
+  var simRt = null, simEl = null, uiEl = null, wrapEl = null, scale = 1;
 
   var NUM_KEYS = { col: 1, row: 1, colSpan: 1, rowSpan: 1, z: 1, 'font.size': 1, 'props.strength': 0 };
   var WIDGET_ICONS = {
@@ -28,6 +33,7 @@
   function find(id) { return (model.elements || []).filter(function (e) { return e.id === id; })[0] || null; }
   function cols() { return clamp(num(model.grid && model.grid.cols, 12), 1, 24); }
   function rows() { return clamp(num(model.grid && model.grid.rows, 20), 1, 40); }
+  function gap() { return clamp(num(model.grid && model.grid.gap, 8), 0, 40); }
   function isEn() { return window.CastboardI18n && window.CastboardI18n.get() === 'en'; }
   function node(tag, attrs, kids) {
     var n = document.createElement(tag);
@@ -96,7 +102,16 @@
       pal.appendChild(b);
     });
 
+    // 两层画布：模拟层 + UI 层，共享同一个缩放
     var cv = $('stCanvas');
+    wrapEl = node('div', { class: 'st-stage-wrap' });
+    simEl = node('div', { class: 'st-sim' });
+    uiEl = node('div', { class: 'st-ui' });
+    wrapEl.appendChild(simEl);
+    wrapEl.appendChild(uiEl);
+    cv.appendChild(wrapEl);
+    simRt = rt.create(simEl, { seedTarget: simEl });
+
     cv.addEventListener('dragover', function (ev) { ev.preventDefault(); ev.dataTransfer.dropEffect = 'copy'; });
     cv.addEventListener('drop', function (ev) {
       ev.preventDefault();
@@ -111,13 +126,13 @@
       model.grid.rows = clamp(num(this.value, 20), 1, 40); clampAll(); render(); preview();
     });
     $('stRules').addEventListener('change', function () {
-      try { model.rules = JSON.parse(this.value || '[]'); $('stErr').textContent = ''; preview(); }
+      try { model.rules = JSON.parse(this.value || '[]'); $('stErr').textContent = ''; renderSim(); renderCanvas(); preview(); }
       catch (e) { $('stErr').textContent = '规则 JSON 解析失败：' + e.message; }
     });
     $('stExample').addEventListener('click', function () {
       model.rules = clone(rt.defaults().rules);
       $('stRules').value = JSON.stringify(model.rules, null, 2);
-      $('stErr').textContent = ''; preview();
+      $('stErr').textContent = ''; renderSim(); renderCanvas(); preview();
     });
     $('stFull').addEventListener('click', function () {
       publishCurrent(true);
@@ -127,12 +142,13 @@
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', endDrag);
     window.addEventListener('pointercancel', endDrag);
+    window.addEventListener('resize', function () { if (openFlag) renderCanvas(); });
     window.addEventListener('castboard:langchange', function () {
       $('stGuideText').textContent = isEn() ? GUIDE_EN : GUIDE_ZH;
       renderProps();
     });
-    window.addEventListener('castboard:fonts', function () { if (openFlag) { renderCanvas(); renderProps(); } });
-    setInterval(tickPreview, 1000);
+    window.addEventListener('castboard:fonts', function () { if (openFlag) { renderSim(); renderProps(); } });
+    setInterval(function () { if (openFlag && simRt) simRt.tick(); }, 1000);
   }
 
   /* ---------- 自动发布 / 保存 ---------- */
@@ -192,80 +208,57 @@
     e.col = 0; e.row = 0; e.anchor = e.anchor || 'fill'; e.visible = e.visible !== false; e.z = 1;
     return e;
   }
-  function place(box, e, c, r) {
-    box.style.left = 'calc(' + (e.col / c * 100) + '% + 2px)';
-    box.style.top = 'calc(' + (e.row / r * 100) + '% + 2px)';
-    box.style.width = 'calc(' + (e.colSpan / c * 100) + '% - 4px)';
-    box.style.height = 'calc(' + (e.rowSpan / r * 100) + '% - 4px)';
+
+  /* ---------- 模拟层：整块镜子缩小 ---------- */
+  function computeScale() {
+    var cv = $('stCanvas'); if (!cv) return 1;
+    var w = cv.clientWidth || 360;
+    return w / rt.STAGE_W;
+  }
+  function renderSim() {
+    if (!simRt || !model) return;
+    scale = computeScale();
+    simRt.apply(model, store.sensors ? store.sensors() : {});
+    // 模拟层尺寸固定 1080×1920，通过 wrap 的 transform 整体缩小
+    if (wrapEl) {
+      wrapEl.style.transform = 'scale(' + scale.toFixed(6) + ')';
+      wrapEl.style.transformOrigin = '0 0';
+    }
   }
 
-  /* ---------- 画布内渲染真实控件（实时预览） ---------- */
-  function previewCtx() {
-    return { now: new Date(), sensors: store.sensors ? store.sensors() : {}, route: null };
-  }
-  function applyPreviewFont(host, el) {
-    var f = F ? F.cssFor(el.font || {}) : (el.font || {});
-    host.style.fontFamily = f.family || '';
-    host.style.fontWeight = f.weight || '';
-    host.style.fontStyle = f.style || '';
-    host.style.color = f.color || '';
-    if (num(f.size, 0) > 0) host.style.fontSize = num(f.size, 0) + 'px';
-  }
-  function anchorStyle(a) {
-    var v = a || 'fill';
-    var ai = /top/.test(v) ? 'flex-start' : (/bottom/.test(v) ? 'flex-end' : 'center');
-    var jc = /left/.test(v) ? 'flex-start' : (/right/.test(v) ? 'flex-end' : 'center');
-    return { alignItems: ai, justifyContent: jc, textAlign: /left/.test(v) ? 'left' : (/right/.test(v) ? 'right' : 'center') };
-  }
+  /* ---------- UI 层：边界 + 拖拽（坐标 = 舞台坐标，与模拟层严格对齐） ---------- */
   function renderCanvas() {
-    var cv = $('stCanvas'); if (!cv) return;
-    var c = cols(), r = rows();
-    cv.style.setProperty('--st-cols', c);
-    cv.style.setProperty('--st-rows', r);
-    cv.textContent = '';
-    previewNodes = [];
-    (model.elements || []).forEach(function (e) {
-      var box = node('div', { class: 'st-el' + (selected === e.id ? ' sel' : '') });
-      var pv = node('div', { class: 'st-preview' });
-      var wnode = W.create(e, previewCtx());
-      if (wnode) {
-        applyPreviewFont(pv, e);
-        var af = anchorStyle(e.anchor);
-        pv.style.alignItems = af.alignItems; pv.style.justifyContent = af.justifyContent; pv.style.textAlign = af.textAlign;
-        pv.appendChild(wnode);
-        previewNodes.push({ el: e, node: wnode });
-      }
-      box.appendChild(pv);
-      box.appendChild(node('span', { class: 'lbl', text: (e.name || e.id) }));
+    var cv = $('stCanvas'); if (!cv || !uiEl) return;
+    uiEl.style.setProperty('--st-cols', cols());
+    uiEl.style.setProperty('--st-rows', rows());
+    uiEl.textContent = '';
+    // 边界框用「应用规则后」的位置（simRt.state().boxes），与模拟层、全屏镜子完全一致
+    var state = simRt ? simRt.state() : null;
+    var els = state && state.elements.length ? state.elements : (model.elements || []);
+    var boxes = state && state.boxes ? state.boxes : {};
+    els.forEach(function (e) {
+      var box = boxes[e.id] || rt.boxFor(e, model.grid || { cols: 12, rows: 20, gap: 8 });
+      var b = node('div', { class: 'st-el' + (selected === e.id ? ' sel' : '') });
+      b.style.left = box.left.toFixed(1) + 'px';
+      b.style.top = box.top.toFixed(1) + 'px';
+      b.style.width = box.width.toFixed(1) + 'px';
+      b.style.height = box.height.toFixed(1) + 'px';
+      b.classList.toggle('hidden-el', e.visible === false);
+      b.appendChild(node('span', { class: 'lbl', text: (e.name || e.id) }));
       var handle = node('div', { class: 'st-handle' });
-      box.appendChild(handle);
-      place(box, e, c, r);
-      box.classList.toggle('hidden-el', e.visible === false);
-      box.addEventListener('pointerdown', function (ev) { selected = e.id; startDrag(ev, e, 'move', box); });
-      handle.addEventListener('pointerdown', function (ev) { ev.stopPropagation(); selected = e.id; startDrag(ev, e, 'resize', box); });
-      cv.appendChild(box);
+      b.appendChild(handle);
+      b.addEventListener('pointerdown', function (ev) { selected = e.id; renderCanvas(); startDrag(ev, e, 'move', b); });
+      handle.addEventListener('pointerdown', function (ev) { ev.stopPropagation(); selected = e.id; renderCanvas(); startDrag(ev, e, 'resize', b); });
+      uiEl.appendChild(b);
     });
-    // 预览字号按格子高度自适应：矮格子（日期/文本）自动缩小，避免溢出到相邻格
-    Array.prototype.forEach.call(cv.children, function (box) {
-      var pv = box.querySelector('.st-preview');
-      if (!pv) return;
-      var h = box.clientHeight || 40;
-      pv.style.fontSize = clamp(h / 5.2, 7, 14).toFixed(1) + 'px';
-    });
-    tickPreview();
-  }
-  function tickPreview() {
-    if (!openFlag || !previewNodes.length) return;
-    var ctx = previewCtx();
-    previewNodes.forEach(function (p) { try { W.update(p.node, p.el, ctx); } catch (e) {} });
   }
   function startDrag(ev, e, mode, box) {
     ev.preventDefault();
-    var cv = $('stCanvas');
-    var rect = cv.getBoundingClientRect ? cv.getBoundingClientRect() : { width: 540, height: 960 };
+    var g = gap();
+    var cellW = (rt.STAGE_W - g * 2) / cols(), cellH = (rt.STAGE_H - g * 2) / rows();
     drag = { id: e.id, mode: mode, box: box, sx: ev.clientX, sy: ev.clientY,
       col: num(e.col, 0), row: num(e.row, 0), cs: num(e.colSpan, 1), rs: num(e.rowSpan, 1),
-      cellW: rect.width / cols(), cellH: rect.height / rows() };
+      cellW: cellW * scale, cellH: cellH * scale };
     box.classList.add('sel', 'snap');
   }
   function onMove(ev) {
@@ -279,11 +272,14 @@
       e.colSpan = clamp(Math.round(drag.cs + dx / drag.cellW), 1, cols() - e.col);
       e.rowSpan = clamp(Math.round(drag.rs + dy / drag.cellH), 1, rows() - e.row);
     }
-    place(drag.box, e, cols(), rows());
+    // 拖动中只实时更新模拟层与边界位置，结束后统一发布
+    renderSim();
+    renderCanvas();
   }
   function endDrag() {
     if (!drag) return;
-    drag.box.classList.remove('snap'); drag = null; render(); preview();
+    drag.box.classList.remove('snap'); drag = null;
+    renderSim(); renderCanvas(); preview();
   }
 
   /* ---------- 属性面板 ---------- */
@@ -342,7 +338,7 @@
     if (def) {
       varOpts = F.variants(famId).map(function (v) { return { value: v.id, label: F.label(v) }; });
     } else {
-      varOpts = [{ value: '', label: isEn() ? '—' : '—' }];
+      varOpts = [{ value: '', label: '—' }];
     }
     var variantBox = propSelect(isEn() ? 'Variant' : '字体变体', 'font.variant', varOpts, String(f.variant || (def ? def.variants[0].id : '')));
     if (!def) variantBox.querySelector('select').disabled = true;
@@ -355,7 +351,6 @@
     if (key.indexOf('font.') === 0) {
       e.font = e.font || {};
       e.font[key.slice(5)] = v;
-      // 切换家族时把变体归位到该家族第一个可用变体
       if (key === 'font.family') {
         var d = F ? F.family(v) : null;
         e.font.variant = d && d.variants.length ? d.variants[0].id : '';
@@ -365,7 +360,7 @@
     }
     else if (key.indexOf('props.') === 0) { e.props = e.props || {}; e.props[key.slice(6)] = v; }
     else e[key] = v;
-    clampAll(); renderCanvas(); renderProps(); preview();
+    clampAll(); renderSim(); renderCanvas(); renderProps(); preview();
   }
   function renderProps() {
     var box = $('stProps'); if (!box) return;
@@ -408,10 +403,9 @@
   function render() {
     $('stCols').value = cols(); $('stRows').value = rows();
     $('stRules').value = JSON.stringify(model.rules || [], null, 2);
-    renderCanvas(); renderProps();
+    renderSim(); renderCanvas(); renderProps();
   }
   function preview() {
-    // 画布内已经是真实控件；这里只负责把改动同步给镜子窗口 / LAN 各端
     publishCurrent(false);
   }
 
@@ -429,7 +423,6 @@
     $('stGuideText').textContent = isEn() ? GUIDE_EN : GUIDE_ZH;
     clampAll(); root.classList.add('on'); openFlag = true;
     render();
-    // 首启就发布一次，保证镜子窗口立即有内容
     publishCurrent(true);
   }
   function close() {

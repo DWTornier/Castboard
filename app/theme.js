@@ -41,13 +41,13 @@
   }
 
   var tokens = {};
-  function setSeed(seed) {
+  function compute(seed) {
     var c = hexToHsl(seed) || hexToHsl(DEFAULT_SEED);
     var h = c.h, s = Math.max(.18, c.s);
     function tone(l) { return hslToHex(h, Math.min(.72, s * .85), l / 100); }
     function neutral(l) { return hslToHex(h, .08, l / 100); }
     function hue(off, l) { return hslToHex(h + off, Math.min(.5, s * .5), l / 100); }
-    tokens = {
+    return {
       '--md-primary': tone(80),
       '--md-on-primary': tone(20),
       '--md-primary-container': tone(30),
@@ -73,15 +73,30 @@
       '--md-state-hover': 'rgba(255,255,255,.08)',
       '--md-state-pressed': 'rgba(255,255,255,.12)'
     };
+  }
+
+  function setSeed(seed) {
+    tokens = compute(seed);
     Object.keys(tokens).forEach(function (k) {
       document.documentElement.style.setProperty(k, tokens[k]);
     });
     return tokens;
   }
 
+  // 把 seed 色板写到任意元素（编辑器模拟层用），不污染全局
+  function applyTo(el, seed) {
+    var t = compute(seed);
+    Object.keys(t).forEach(function (k) {
+      if (el && el.style) el.style.setProperty(k, t[k]);
+    });
+    return t;
+  }
+
   window.CastboardTheme = {
     defaultSeed: DEFAULT_SEED,
     setSeed: setSeed,
+    compute: compute,
+    applyTo: applyTo,
     tokens: function () { return tokens; }
   };
   setSeed(DEFAULT_SEED);
