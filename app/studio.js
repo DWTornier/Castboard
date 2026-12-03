@@ -110,7 +110,7 @@
     wrapEl.appendChild(simEl);
     wrapEl.appendChild(uiEl);
     cv.appendChild(wrapEl);
-    simRt = rt.create(simEl, { seedTarget: simEl });
+    simRt = rt.create(simEl, { seedTarget: simEl, skipRules: true });
 
     cv.addEventListener('dragover', function (ev) { ev.preventDefault(); ev.dataTransfer.dropEffect = 'copy'; });
     cv.addEventListener('drop', function (ev) {

@@ -55,11 +55,12 @@
     if (!s) return { value: undefined, ts: 0 };
     return { value: s.value, ts: Number(s.ts) || 0 };
   }
-  function evaluate(layout, sensors) {
+  function evaluate(layout, sensors, skipRules) {
     var base = (layout.elements || []).map(clone);
     var byId = {};
     base.forEach(function (e) { byId[e.id] = e; });
     var activeRules = [], pendingMs = Infinity;
+    if (skipRules) return { elements: base, activeRules: [], pendingMs: Infinity };
     var now = Date.now() / 1000;
     (layout.rules || []).forEach(function (r) {
       var w = r.when || {};
@@ -137,7 +138,7 @@
         nodes = {}; lastState = { activeRules: [], elements: [], boxes: {} }; return lastState;
       }
       applyScalars(layout);
-      var ev = evaluate(layout, sensors || {});
+      var ev = evaluate(layout, sensors || {}, opts.skipRules);
       var grid = layout.grid || { cols: 12, rows: 20, gap: 8 };
       var boxes = {}, used = {};
       ev.elements.forEach(function (el) {
