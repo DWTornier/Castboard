@@ -45,7 +45,7 @@ It also talks to real hardware. An HLK-LD2450 mmWave radar on a USB serial adapt
 | **Event-sourced, offline-first** | Every change is an event (`layout.set`, `sensor.set`, `hardware.set`, …) with last-write-wins conflict resolution and idempotent dedupe. Edits apply locally, queue in an outbox while offline, and replay when the node comes back. |
 | **LAN sync without infrastructure** | `castboard-node.mjs` does UDP broadcast discovery, HTTP event gossip between peers, and static hosting — zero npm dependencies, no database, no hosted service. Cross-subnet peers can be added by URL and the mesh shares itself. |
 | **Actually runs on old hardware** | CefSharp 109 + .NET Framework 4.8 means Windows 7/8/8.1 are supported. Perfect for the cheap mini PCs that usually end up behind a mirror. |
-| **Bilingual, offline fonts** | Instant Simplified Chinese / English switching across the entire shell, with a self-hosted Material Symbols icon font. No CDN, no font fallback surprises. |
+| **Bilingual, offline fonts** | Instant Simplified Chinese / English switching across the entire shell. A self-hosted Material Symbols icon font and a bundled, versioned font library mean no CDN and no system-font surprises. |
 | **Material You, properly** | The window frame, titlebar controls, sidebar rows, cards and ripples follow the same measured design language as [material-you-theme-netease](https://github.com/solstice23/material-you-theme-netease) — 60 px header, 36 px circular window controls, 40 px capsule nav rows, and a draggable sidebar. |
 
 <div align="center">
@@ -150,6 +150,25 @@ The gear button in the sidebar opens a two-pane settings dialog:
 - **About** — version, update check against GitHub Releases, and author information.
 
 Language and font preferences, sidebar width, and day/night mode are all stored locally. The sidebar divider is draggable; double-click it to reset to the default width.
+
+## The bundled font library
+
+Widget typography is never a text field you have to guess at. The inspector gives you two dropdowns — **font family** and **variant** (weight + italic) — populated from a library that ships inside the application:
+
+| Family | Kind | Variants |
+|---|---|---|
+| Inter | variable sans | 300–900, each with italic |
+| Roboto | variable sans | 300–900, each with italic |
+| Playfair Display | variable serif | 300–900, each with italic |
+| JetBrains Mono | variable monospace | 300–900, each with italic |
+| Noto Sans SC | Simplified Chinese sans | Regular / Bold |
+| Noto Serif SC | Simplified Chinese serif | Regular / Bold |
+
+All files live in `app/fonts/` alongside a `manifest.json` that declares the families, variants, files and `unicode-range` splits (Latin and CJK subsets load independently). `build.ps1` copies the entire `app/` tree into `client/web/`, so the exe, the editor window and the mirror window all serve the exact same bytes offline.
+
+**Sync without shipping binaries over the wire:** a Layout stores a stable font ID (`cb:inter` + variant `700`), never a font name or a path. `fonts.manifest.set` is a normal event in the existing stream, so the ~14 KB catalog gossips to every LAN peer while the heavy `.woff2` files stay local to each installation. Add a font by dropping the file into `app/fonts/`, bumping `manifest.version` and rebuilding — every window and machine resolves the new ID the same way.
+
+The mirror also renders upstream of the editor: entering fullscreen publishes the current layout and binds it first, and a missing layout falls back to the built-in default rather than a blank screen. Edits are debounced into `layout.set` events, and a `storage` listener pushes changes into the separate mirror window immediately instead of waiting for the next poll.
 
 ## Automation rules
 

@@ -1,29 +1,18 @@
 /* ============================================================
    Castboard · 设置面板
-   两个选项卡：General（语言 / 字体）、About（检查更新 / 作者信息）。
+   左侧标签栏：General（语言 / 界面字体）、About（检查更新 / 作者信息）。
    入口是设备侧栏底部右对齐的齿轮按钮（由 devices.js 创建）。
    ============================================================ */
 (function () {
   'use strict';
 
   var T = window.CastboardI18n;
+  var F = window.CastboardFonts;
   var $ = function (id) { return document.getElementById(id); };
   var REPO = 'https://github.com/DWTornier/Castboard';
   var VERSION = '0.1.0';
 
-  var FONTS = [
-    { key: 'system', label: 'system', value: '"Roboto", "Google Sans", "PingFang SC", "Microsoft YaHei", sans-serif' },
-    { key: 'sans', label: 'system', value: '"Segoe UI", "Microsoft YaHei", sans-serif' },
-    { key: 'serif', label: 'serif', value: 'Georgia, "Songti SC", serif' },
-    { key: 'mono', label: 'monospace', value: 'ui-monospace, Consolas, "Cascadia Mono", monospace' }
-  ];
-  var FONT_LABELS = {
-    system: ['系统默认', 'System default'],
-    sans: ['无衬线', 'Sans-serif'],
-    serif: ['衬线', 'Serif'],
-    mono: ['等宽', 'Monospace']
-  };
-
+  var FONT_LABELS = { system: ['系统默认', 'System default'] };
   var overlay = null, tab = 'general';
 
   function el(tag, cls, kids) {
@@ -43,15 +32,26 @@
     try { return localStorage.getItem('castboard.font') || 'system'; } catch (e) { return 'system'; }
   }
   function isMirror() { return /[?&]mirror=1/.test(location.search); }
+
+  /* 界面字体从内置字体库里选，按 ID 应用；不列任何系统字体。 */
+  function fontOptions() {
+    var opts = [{ value: 'system', label: tl(FONT_LABELS.system) }];
+    (F ? F.families() : []).forEach(function (d) {
+      opts.push({ value: d.id, label: d.name + (d.category ? ' · ' + d.category : '') });
+    });
+    return opts;
+  }
   function applyFont(key) {
-    var f = FONTS.filter(function (x) { return x.key === key; })[0] || FONTS[0];
     try { localStorage.setItem('castboard.font', key); } catch (e) {}
     if (isMirror()) return; // 镜子画面由 Layout 自己的字体设置控制
-    document.body.style.fontFamily = f.value;
+    if (key === 'system') { document.body.style.fontFamily = ''; return; }
+    var d = F && F.family(key);
+    if (!d) { document.body.style.fontFamily = ''; return; }
+    document.body.style.fontFamily = '"' + d.css + '"';
+    document.body.style.fontWeight = '400';
   }
 
   function sectionTitle(text) { return el('div', 'dv-dialog-sec', [text]); }
-
   function row(label, control, hint) {
     var r = el('div', 'st-row');
     r.appendChild(el('label', 'st-row-label', [label]));
@@ -63,33 +63,36 @@
   function buildGeneral() {
     var box = el('div', 'st-pane');
 
-    // 语言
     var seg = el('div', 'st-segmented');
     [['zh', lang() === 'en' ? 'Chinese (Simplified)' : '简体中文'], ['en', 'English']].forEach(function (p) {
       var b = el('button', 'st-seg' + (lang() === p[0] ? ' on' : ''), [p[1]]);
-      b.addEventListener('click', function () {
-        if (T) T.set(p[0]);
-        renderBody();
-      });
+      b.addEventListener('click', function () { if (T) T.set(p[0]); renderBody(); });
       seg.appendChild(b);
     });
     box.appendChild(row(tl(['语言', 'Language']), seg, T ? T.t('languageHint') : ''));
 
-    // 字体
     var sel = el('select', 'st-select');
-    FONTS.forEach(function (f) {
-      var o = el('option', null, [tl(FONT_LABELS[f.key])]);
-      o.value = f.key;
-      if (f.key === fontKey()) o.selected = true;
-      sel.appendChild(o);
+    fontOptions().forEach(function (o) {
+      var op = el('option', null, [o.label]);
+      op.value = o.value;
+      if (o.value === fontKey()) op.selected = true;
+      sel.appendChild(op);
     });
     sel.addEventListener('change', function () { applyFont(this.value); });
     box.appendChild(row(tl(['字体', 'Interface font']), sel, T ? T.t('fontHint') : ''));
 
-    var preview = el('div', 'st-font-preview', [
+    box.appendChild(el('div', 'st-font-preview', [
       lang() === 'en' ? 'Castboard · 12:24 · Hello, world' : 'Castboard · 12:24 · 你好 Hello'
-    ]);
-    box.appendChild(preview);
+    ]));
+
+    var v = F ? F.version() : 0;
+    box.appendChild(el('div', 'st-font-lib', [
+      icon('font_download'),
+      el('span', null, [
+        (lang() === 'en' ? 'Bundled font library · v' : '内置字体库 · v') + v + ' · ' +
+        (F ? F.families().length : 0) + (lang() === 'en' ? ' families (synced over LAN)' : ' 个家族（局域网已同步）')
+      ])
+    ]));
     return box;
   }
 
@@ -102,8 +105,7 @@
     ]));
 
     box.appendChild(sectionTitle(T ? T.t('checkUpdates') : 'Check for updates'));
-    var ver = el('div', 'st-kv', [el('span', null, [T ? T.t('currentVersion') : 'Current version']), el('b', null, ['v' + VERSION])]);
-    box.appendChild(ver);
+    box.appendChild(el('div', 'st-kv', [el('span', null, [T ? T.t('currentVersion') : 'Current version']), el('b', null, ['v' + VERSION])]));
     var upd = el('button', 'btn primary', [T ? T.t('checkUpdates') : 'Check for updates']);
     var status = el('div', 'st-row-hint', ['']);
     upd.addEventListener('click', function () {
@@ -119,7 +121,7 @@
         })
         .catch(function () { status.textContent = lang() === 'en' ? 'Network unavailable. Open the releases page instead.' : '网络不可用，请打开 Releases 页面查看。'; });
     });
-    box.appendChild(el('div', 'st-about-actions', [upd, link(REPO + '/releases', lang() === 'en' ? 'Releases' : 'Releases')]));
+    box.appendChild(el('div', 'st-about-actions', [upd, link(REPO + '/releases', 'Releases')]));
     box.appendChild(status);
 
     box.appendChild(sectionTitle(T ? T.t('author') : 'Author'));
@@ -136,11 +138,7 @@
     return a;
   }
 
-  function close() {
-    if (!overlay) return;
-    overlay.remove();
-    overlay = null;
-  }
+  function close() { if (overlay) { overlay.remove(); overlay = null; } }
 
   var NAV = [
     { key: 'general', icon: 'tune', label: function () { return T ? T.t('general') : 'General'; } },
@@ -162,7 +160,6 @@
 
   function renderBody() {
     if (!overlay) return;
-    // 切换语言时重建左侧标签栏，让标签文字与选中态同步更新
     var navRoot = overlay.querySelector('.st-set-main');
     if (navRoot) {
       var oldNav = navRoot.querySelector('.st-set-nav');
@@ -181,17 +178,13 @@
     overlay = el('div', 'dv-overlay');
     var dlg = el('div', 'dv-dialog st-dialog');
 
-    var head = el('div', 'st-set-head', [
-      icon('settings'),
-      el('span', null, [T ? T.t('settings') : 'Settings'])
-    ]);
+    var head = el('div', 'st-set-head', [icon('settings'), el('span', null, [T ? T.t('settings') : 'Settings'])]);
     var x = el('button', 'icn st-set-close');
     x.appendChild(icon('close'));
     x.addEventListener('click', close);
     head.appendChild(x);
     dlg.appendChild(head);
 
-    // 左：标签侧栏；右：当前标签页内容
     var main = el('div', 'st-set-main');
     main.appendChild(buildNav());
     var content = el('div', 'st-set-content');
@@ -213,16 +206,14 @@
     renderBody();
   }
 
-  // devices.js 会在侧栏底部创建齿轮按钮，并调用这个入口（事件委托兜底）
   document.addEventListener('click', function (e) {
     var b = e.target.closest && e.target.closest('#dvSettings');
     if (b) { e.stopPropagation(); open(); }
   });
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape') close(); });
   window.addEventListener('castboard:langchange', function () { if (overlay) renderBody(); });
+  window.addEventListener('castboard:fonts', function () { if (overlay) renderBody(); });
 
   window.CastboardSettings = { open: open, close: close };
-
-  // 恢复字体偏好
   applyFont(fontKey());
 })();

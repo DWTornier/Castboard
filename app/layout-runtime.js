@@ -28,9 +28,10 @@
       grid: { cols: 12, rows: 20, gap: 8 },
       elements: [
         { id: 'clock', type: 'clock', name: '时钟', col: 0, row: 0, colSpan: 6, rowSpan: 3,
-          anchor: 'top-left', visible: true, z: 2, font: {}, props: { twentyFour: true, showSeconds: false } },
+          anchor: 'top-left', visible: true, z: 2,
+          font: { family: 'cb:inter', variant: '600' }, props: { twentyFour: true, showSeconds: false } },
         { id: 'date', type: 'date', name: '日期', col: 0, row: 3, colSpan: 5, rowSpan: 1,
-          anchor: 'top-left', visible: true, z: 2, font: {} },
+          anchor: 'top-left', visible: true, z: 2, font: { family: 'cb:noto-sans-sc', variant: '400' } },
         { id: 'weather', type: 'weather', name: '天气', col: 6, row: 0, colSpan: 6, rowSpan: 4,
           anchor: 'fill', visible: true, z: 1, font: {}, props: { city: '上海', temp: '14', desc: '晴' } },
         { id: 'map', type: 'map', name: '通勤地图', col: 0, row: 5, colSpan: 12, rowSpan: 8,
@@ -165,9 +166,10 @@
       s.display = af.display; s.alignItems = af.alignItems; s.justifyContent = af.justifyContent;
       s.textAlign = af.textAlign;
       if (node.setAttribute) { node.setAttribute('data-cb-el', ''); node.setAttribute('data-cb-id', el.id); }
-      var f = el.font || {};
+      var f = (window.CastboardFonts ? window.CastboardFonts.cssFor(el.font) : null) || el.font || {};
       s.fontFamily = f.family || '';
       s.fontWeight = f.weight || '';
+      if (f.style) s.fontStyle = f.style;
       s.color = f.color || '';
       var size = num(f.size, 0);
       if (size > 0) { s.fontSize = size + 'px'; if (node.classList) node.classList.add('cb-font-size'); }

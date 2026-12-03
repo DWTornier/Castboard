@@ -18,6 +18,11 @@
     // 结构标题
     '设备': 'Devices', '制作器': 'Studio', '控件库': 'Widgets', '属性': 'Properties',
     '设置': 'Settings', '通用': 'General', '关于': 'About',
+    '字体家族': 'Font family', '字体变体': 'Variant',
+    '默认（继承）': 'Default (inherit)', '（旧数据）': '(legacy)',
+    '已同步': 'Synced',
+    '点控件库里的控件即可加入画布，拖到想要的位置、拉右下角改大小；右侧改属性。改动会实时同步，点「进入全屏」看镜子效果（Esc 返回）。':
+      'Click a widget to add it to the canvas, drag to position, pull the bottom-right corner to resize. Edit properties on the right. Changes sync live — hit Enter Fullscreen to see the mirror (Esc to return).',
     '语言': 'Language', '字体': 'Font', '检查更新': 'Check for updates', '作者信息': 'Author',
     // 制作器
     'Layout 名称': 'Layout name', '保存并同步': 'Save & Sync',

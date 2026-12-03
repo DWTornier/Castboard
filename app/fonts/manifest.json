@@ -1,0 +1,591 @@
+{
+  "version": 1,
+  "ranges": {
+    "latin": "U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD",
+    "cjk": "U+2E80-2EFF, U+3000-303F, U+31C0-31EF, U+3400-4DBF, U+4E00-9FFF, U+F900-FAFF, U+FE10-FE1F, U+FE30-FE4F, U+FF00-FFEF, U+20000-2FA1F, U+3007, U+00B7"
+  },
+  "families": [
+    {
+      "id": "cb:inter",
+      "name": "Inter",
+      "css": "Castboard Inter",
+      "category": "Sans",
+      "variable": true,
+      "faces": [
+        {
+          "file": "inter.woff2",
+          "style": "normal",
+          "weight": "100 900",
+          "range": "latin"
+        },
+        {
+          "file": "inter-italic.woff2",
+          "style": "italic",
+          "weight": "100 900",
+          "range": "latin"
+        }
+      ],
+      "variants": [
+        {
+          "id": "300",
+          "weight": 300,
+          "style": "normal",
+          "en": "Light",
+          "zh": "细体"
+        },
+        {
+          "id": "300i",
+          "weight": 300,
+          "style": "italic",
+          "en": "Light Italic",
+          "zh": "细体 斜体"
+        },
+        {
+          "id": "400",
+          "weight": 400,
+          "style": "normal",
+          "en": "Regular",
+          "zh": "常规"
+        },
+        {
+          "id": "400i",
+          "weight": 400,
+          "style": "italic",
+          "en": "Regular Italic",
+          "zh": "常规 斜体"
+        },
+        {
+          "id": "500",
+          "weight": 500,
+          "style": "normal",
+          "en": "Medium",
+          "zh": "中等"
+        },
+        {
+          "id": "500i",
+          "weight": 500,
+          "style": "italic",
+          "en": "Medium Italic",
+          "zh": "中等 斜体"
+        },
+        {
+          "id": "600",
+          "weight": 600,
+          "style": "normal",
+          "en": "SemiBold",
+          "zh": "半粗"
+        },
+        {
+          "id": "600i",
+          "weight": 600,
+          "style": "italic",
+          "en": "SemiBold Italic",
+          "zh": "半粗 斜体"
+        },
+        {
+          "id": "700",
+          "weight": 700,
+          "style": "normal",
+          "en": "Bold",
+          "zh": "粗体"
+        },
+        {
+          "id": "700i",
+          "weight": 700,
+          "style": "italic",
+          "en": "Bold Italic",
+          "zh": "粗体 斜体"
+        },
+        {
+          "id": "800",
+          "weight": 800,
+          "style": "normal",
+          "en": "ExtraBold",
+          "zh": "特粗"
+        },
+        {
+          "id": "800i",
+          "weight": 800,
+          "style": "italic",
+          "en": "ExtraBold Italic",
+          "zh": "特粗 斜体"
+        },
+        {
+          "id": "900",
+          "weight": 900,
+          "style": "normal",
+          "en": "Black",
+          "zh": "特黑"
+        },
+        {
+          "id": "900i",
+          "weight": 900,
+          "style": "italic",
+          "en": "Black Italic",
+          "zh": "特黑 斜体"
+        }
+      ]
+    },
+    {
+      "id": "cb:roboto",
+      "name": "Roboto",
+      "css": "Castboard Roboto",
+      "category": "Sans",
+      "variable": true,
+      "faces": [
+        {
+          "file": "roboto.woff2",
+          "style": "normal",
+          "weight": "100 900",
+          "range": "latin"
+        },
+        {
+          "file": "roboto-italic.woff2",
+          "style": "italic",
+          "weight": "100 900",
+          "range": "latin"
+        }
+      ],
+      "variants": [
+        {
+          "id": "300",
+          "weight": 300,
+          "style": "normal",
+          "en": "Light",
+          "zh": "细体"
+        },
+        {
+          "id": "300i",
+          "weight": 300,
+          "style": "italic",
+          "en": "Light Italic",
+          "zh": "细体 斜体"
+        },
+        {
+          "id": "400",
+          "weight": 400,
+          "style": "normal",
+          "en": "Regular",
+          "zh": "常规"
+        },
+        {
+          "id": "400i",
+          "weight": 400,
+          "style": "italic",
+          "en": "Regular Italic",
+          "zh": "常规 斜体"
+        },
+        {
+          "id": "500",
+          "weight": 500,
+          "style": "normal",
+          "en": "Medium",
+          "zh": "中等"
+        },
+        {
+          "id": "500i",
+          "weight": 500,
+          "style": "italic",
+          "en": "Medium Italic",
+          "zh": "中等 斜体"
+        },
+        {
+          "id": "600",
+          "weight": 600,
+          "style": "normal",
+          "en": "SemiBold",
+          "zh": "半粗"
+        },
+        {
+          "id": "600i",
+          "weight": 600,
+          "style": "italic",
+          "en": "SemiBold Italic",
+          "zh": "半粗 斜体"
+        },
+        {
+          "id": "700",
+          "weight": 700,
+          "style": "normal",
+          "en": "Bold",
+          "zh": "粗体"
+        },
+        {
+          "id": "700i",
+          "weight": 700,
+          "style": "italic",
+          "en": "Bold Italic",
+          "zh": "粗体 斜体"
+        },
+        {
+          "id": "800",
+          "weight": 800,
+          "style": "normal",
+          "en": "ExtraBold",
+          "zh": "特粗"
+        },
+        {
+          "id": "800i",
+          "weight": 800,
+          "style": "italic",
+          "en": "ExtraBold Italic",
+          "zh": "特粗 斜体"
+        },
+        {
+          "id": "900",
+          "weight": 900,
+          "style": "normal",
+          "en": "Black",
+          "zh": "特黑"
+        },
+        {
+          "id": "900i",
+          "weight": 900,
+          "style": "italic",
+          "en": "Black Italic",
+          "zh": "特黑 斜体"
+        }
+      ]
+    },
+    {
+      "id": "cb:playfair",
+      "name": "Playfair Display",
+      "css": "Castboard Playfair",
+      "category": "Serif",
+      "variable": true,
+      "faces": [
+        {
+          "file": "playfair.woff2",
+          "style": "normal",
+          "weight": "400 900",
+          "range": "latin"
+        },
+        {
+          "file": "playfair-italic.woff2",
+          "style": "italic",
+          "weight": "400 900",
+          "range": "latin"
+        }
+      ],
+      "variants": [
+        {
+          "id": "300",
+          "weight": 300,
+          "style": "normal",
+          "en": "Light",
+          "zh": "细体"
+        },
+        {
+          "id": "300i",
+          "weight": 300,
+          "style": "italic",
+          "en": "Light Italic",
+          "zh": "细体 斜体"
+        },
+        {
+          "id": "400",
+          "weight": 400,
+          "style": "normal",
+          "en": "Regular",
+          "zh": "常规"
+        },
+        {
+          "id": "400i",
+          "weight": 400,
+          "style": "italic",
+          "en": "Regular Italic",
+          "zh": "常规 斜体"
+        },
+        {
+          "id": "500",
+          "weight": 500,
+          "style": "normal",
+          "en": "Medium",
+          "zh": "中等"
+        },
+        {
+          "id": "500i",
+          "weight": 500,
+          "style": "italic",
+          "en": "Medium Italic",
+          "zh": "中等 斜体"
+        },
+        {
+          "id": "600",
+          "weight": 600,
+          "style": "normal",
+          "en": "SemiBold",
+          "zh": "半粗"
+        },
+        {
+          "id": "600i",
+          "weight": 600,
+          "style": "italic",
+          "en": "SemiBold Italic",
+          "zh": "半粗 斜体"
+        },
+        {
+          "id": "700",
+          "weight": 700,
+          "style": "normal",
+          "en": "Bold",
+          "zh": "粗体"
+        },
+        {
+          "id": "700i",
+          "weight": 700,
+          "style": "italic",
+          "en": "Bold Italic",
+          "zh": "粗体 斜体"
+        },
+        {
+          "id": "800",
+          "weight": 800,
+          "style": "normal",
+          "en": "ExtraBold",
+          "zh": "特粗"
+        },
+        {
+          "id": "800i",
+          "weight": 800,
+          "style": "italic",
+          "en": "ExtraBold Italic",
+          "zh": "特粗 斜体"
+        },
+        {
+          "id": "900",
+          "weight": 900,
+          "style": "normal",
+          "en": "Black",
+          "zh": "特黑"
+        },
+        {
+          "id": "900i",
+          "weight": 900,
+          "style": "italic",
+          "en": "Black Italic",
+          "zh": "特黑 斜体"
+        }
+      ]
+    },
+    {
+      "id": "cb:jetbrains",
+      "name": "JetBrains Mono",
+      "css": "Castboard JetBrains Mono",
+      "category": "Mono",
+      "variable": true,
+      "faces": [
+        {
+          "file": "jetbrains.woff2",
+          "style": "normal",
+          "weight": "100 800",
+          "range": "latin"
+        },
+        {
+          "file": "jetbrains-italic.woff2",
+          "style": "italic",
+          "weight": "100 800",
+          "range": "latin"
+        }
+      ],
+      "variants": [
+        {
+          "id": "300",
+          "weight": 300,
+          "style": "normal",
+          "en": "Light",
+          "zh": "细体"
+        },
+        {
+          "id": "300i",
+          "weight": 300,
+          "style": "italic",
+          "en": "Light Italic",
+          "zh": "细体 斜体"
+        },
+        {
+          "id": "400",
+          "weight": 400,
+          "style": "normal",
+          "en": "Regular",
+          "zh": "常规"
+        },
+        {
+          "id": "400i",
+          "weight": 400,
+          "style": "italic",
+          "en": "Regular Italic",
+          "zh": "常规 斜体"
+        },
+        {
+          "id": "500",
+          "weight": 500,
+          "style": "normal",
+          "en": "Medium",
+          "zh": "中等"
+        },
+        {
+          "id": "500i",
+          "weight": 500,
+          "style": "italic",
+          "en": "Medium Italic",
+          "zh": "中等 斜体"
+        },
+        {
+          "id": "600",
+          "weight": 600,
+          "style": "normal",
+          "en": "SemiBold",
+          "zh": "半粗"
+        },
+        {
+          "id": "600i",
+          "weight": 600,
+          "style": "italic",
+          "en": "SemiBold Italic",
+          "zh": "半粗 斜体"
+        },
+        {
+          "id": "700",
+          "weight": 700,
+          "style": "normal",
+          "en": "Bold",
+          "zh": "粗体"
+        },
+        {
+          "id": "700i",
+          "weight": 700,
+          "style": "italic",
+          "en": "Bold Italic",
+          "zh": "粗体 斜体"
+        },
+        {
+          "id": "800",
+          "weight": 800,
+          "style": "normal",
+          "en": "ExtraBold",
+          "zh": "特粗"
+        },
+        {
+          "id": "800i",
+          "weight": 800,
+          "style": "italic",
+          "en": "ExtraBold Italic",
+          "zh": "特粗 斜体"
+        },
+        {
+          "id": "900",
+          "weight": 900,
+          "style": "normal",
+          "en": "Black",
+          "zh": "特黑"
+        },
+        {
+          "id": "900i",
+          "weight": 900,
+          "style": "italic",
+          "en": "Black Italic",
+          "zh": "特黑 斜体"
+        }
+      ]
+    },
+    {
+      "id": "cb:noto-sans-sc",
+      "name": "Noto Sans SC",
+      "css": "Castboard Noto Sans SC",
+      "category": "Sans · 中文",
+      "variable": false,
+      "faces": [
+        {
+          "file": "noto-sans-sc-latin-400-normal.woff2",
+          "style": "normal",
+          "weight": "400",
+          "range": "latin"
+        },
+        {
+          "file": "noto-sans-sc-chinese-simplified-400-normal.woff2",
+          "style": "normal",
+          "weight": "400",
+          "range": "cjk"
+        },
+        {
+          "file": "noto-sans-sc-latin-700-normal.woff2",
+          "style": "normal",
+          "weight": "700",
+          "range": "latin"
+        },
+        {
+          "file": "noto-sans-sc-chinese-simplified-700-normal.woff2",
+          "style": "normal",
+          "weight": "700",
+          "range": "cjk"
+        }
+      ],
+      "variants": [
+        {
+          "id": "400",
+          "weight": 400,
+          "style": "normal",
+          "en": "Regular",
+          "zh": "常规"
+        },
+        {
+          "id": "700",
+          "weight": 700,
+          "style": "normal",
+          "en": "Bold",
+          "zh": "粗体"
+        }
+      ]
+    },
+    {
+      "id": "cb:noto-serif-sc",
+      "name": "Noto Serif SC",
+      "css": "Castboard Noto Serif SC",
+      "category": "Serif · 中文",
+      "variable": false,
+      "faces": [
+        {
+          "file": "noto-serif-sc-latin-400-normal.woff2",
+          "style": "normal",
+          "weight": "400",
+          "range": "latin"
+        },
+        {
+          "file": "noto-serif-sc-chinese-simplified-400-normal.woff2",
+          "style": "normal",
+          "weight": "400",
+          "range": "cjk"
+        },
+        {
+          "file": "noto-serif-sc-latin-700-normal.woff2",
+          "style": "normal",
+          "weight": "700",
+          "range": "latin"
+        },
+        {
+          "file": "noto-serif-sc-chinese-simplified-700-normal.woff2",
+          "style": "normal",
+          "weight": "700",
+          "range": "cjk"
+        }
+      ],
+      "variants": [
+        {
+          "id": "400",
+          "weight": 400,
+          "style": "normal",
+          "en": "Regular",
+          "zh": "常规"
+        },
+        {
+          "id": "700",
+          "weight": 700,
+          "style": "normal",
+          "en": "Bold",
+          "zh": "粗体"
+        }
+      ]
+    }
+  ]
+}

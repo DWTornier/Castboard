@@ -31,7 +31,7 @@
   function empty() {
     return {
       layouts: {}, devices: {}, bindings: {}, sensors: {}, hardware: {},
-      fullscreen: {}, mapProviders: {},
+      fullscreen: {}, mapProviders: {}, fonts: null,
       meta: { since: 0, applied: {} }
     };
   }
@@ -56,6 +56,7 @@
         if (!state.hardware) state.hardware = {};
         if (!state.fullscreen) state.fullscreen = {};
         if (!state.mapProviders) state.mapProviders = {};
+        if (!state.fonts) state.fonts = null;
       }
       var q = localStorage.getItem(OUTBOX_KEY);
       if (q) { var arr = JSON.parse(q); if (Array.isArray(arr)) queue = arr; }
@@ -197,6 +198,14 @@
         };
         if (d.order.length && newer(state.mapProviders)) state.mapProviders = d;
         break;
+
+      case 'fonts.manifest.set':
+        // 只同步「目录」（家族/变体/文件名），不传 11MB 字体二进制。
+        // 字体文件随软件分发，各端用同一份 ID 解析同一套字形。
+        if (p.manifest && Array.isArray(p.manifest.families) && newer(state.fonts)) {
+          state.fonts = { manifest: p.manifest, ts: ts, uid: uid, opId: p._op || '' };
+        }
+        break;
     }
   }
 
@@ -315,6 +324,7 @@
     bindings: function () { return state.bindings; },
     bindingFor: function (uid) { return state.bindings[uid] || null; },
     sensors: function () { return state.sensors; },
+    fonts: function () { return state.fonts; },
     hardware: function () {
       return Object.keys(state.hardware).map(function (k) { return state.hardware[k]; });
     },
@@ -340,5 +350,27 @@
   setInterval(function () { pull(); }, CFG.get('pullMs'));
   window.addEventListener('online', function () { flush(); pull(); });
   document.addEventListener('visibilitychange', function () { if (!document.hidden) pull(); });
+
+  // 主界面窗口与镜子窗口是两个独立 CEF 浏览器，但共用同一 localStorage。
+  // 用 storage 事件让「拖入控件 / 改属性」在另一个窗口里立刻生效，
+  // 不必等 5 秒的 pull 轮询。只合并共享状态，不碰本机 outbox。
+  window.addEventListener('storage', function (e) {
+    if (!e.key || e.key !== STATE_KEY || !e.newValue) return;
+    try {
+      var o = JSON.parse(e.newValue);
+      if (!o || !o.layouts || !o.bindings || !o.meta) return;
+      var localMeta = state.meta, localQueue = queue;
+      var incomingApplied = (o.meta && o.meta.applied) || {};
+      state = o;
+      state.meta = localMeta;                 // 保留本机 since，避免游标倒退
+      Object.keys(incomingApplied).forEach(function (k) { state.meta.applied[k] = 1; });
+      ['layouts', 'devices', 'bindings', 'sensors', 'hardware', 'fullscreen', 'mapProviders']
+        .forEach(function (k) { if (!state[k]) state[k] = {}; });
+      if (!state.fonts) state.fonts = null;
+      queue = localQueue;
+      emit('change', { kind: 'storage' });
+    } catch (err) { /* 忽略损坏的快照 */ }
+  });
+
   pull();
 })();
