@@ -305,6 +305,9 @@ export function start(opts) {
       req.on('error', reject);
     });
   }
+  function isLoopback(addr) {
+    return addr === '127.0.0.1' || addr === '::1' || addr === '::ffff:127.0.0.1';
+  }
   function statePayload(since, limit, grp) {
     const rows = events.filter(e => e.id > since && (!e.group || e.group === grp));
     const more = rows.length > limit;
@@ -362,6 +365,40 @@ export function start(opts) {
         const fresh = mergeEvent(incoming);
         if (fresh) gossip(incoming);
         return send(res, 200, { ok: true, id: incoming.id, duplicate: !fresh });
+      }
+
+      /* Layout 文件（存程序目录 layouts/，与设备无关，仅本机） */
+      if (p === '/api/layouts' || p.startsWith('/api/layouts/')) {
+        if (!isLoopback(req.socket.remoteAddress)) { send(res, 403, { error: 'layouts local only' }); return; }
+        const rel = decodeURIComponent(p.slice('/api/layouts'.length)).replace(/^\/+/, '');
+        const layoutsDir = path.join(ROOT, 'layouts');
+        fs.mkdirSync(layoutsDir, { recursive: true });
+        if (req.method === 'GET' && !rel) {
+          const files = fs.readdirSync(layoutsDir).filter(f => f.endsWith('.json')).map(f => {
+            const st = fs.statSync(path.join(layoutsDir, f));
+            return { name: f, size: st.size, mtime: st.mtimeMs };
+          }).sort((a, b) => b.mtime - a.mtime);
+          return send(res, 200, { dir: layoutsDir, files });
+        }
+        if (!rel || rel.includes('..') || rel.includes('/') || rel.includes('\\')) { send(res, 400, { error: 'bad name' }); return; }
+        const name = rel.endsWith('.json') ? rel : rel + '.json';
+        const file = path.join(layoutsDir, name);
+        if (req.method === 'GET') {
+          if (!fs.existsSync(file)) { send(res, 404, { error: 'not found' }); return; }
+          const body = fs.readFileSync(file);
+          res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Content-Length': body.length, ...CORS });
+          res.end(body); return;
+        }
+        if (req.method === 'PUT' || req.method === 'POST') {
+          const b = await readBody(req);
+          fs.writeFileSync(file, JSON.stringify(b, null, 2), 'utf8');
+          return send(res, 200, { ok: true, name });
+        }
+        if (req.method === 'DELETE') {
+          if (fs.existsSync(file)) fs.unlinkSync(file);
+          return send(res, 200, { ok: true });
+        }
+        send(res, 405, { error: 'method' }); return;
       }
 
       /* 静态文件 */

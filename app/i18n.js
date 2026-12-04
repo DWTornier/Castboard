@@ -10,7 +10,8 @@
 
   var ZE = {
     // 窗口控制
-    '进入全屏（镜子模式）': 'Enter Fullscreen (Mirror)',
+    '进入全屏（镜子模式）': 'Enter Fullscreen',
+    '进入全屏': 'Enter Fullscreen',
     '进入全屏': 'Enter Fullscreen',
     '拖动调整侧栏宽度': 'Drag to resize the sidebar',
     '最大化（拉大主界面窗口）': 'Maximize',
@@ -21,8 +22,8 @@
     '字体家族': 'Font family', '字体变体': 'Variant',
     '默认（继承）': 'Default (inherit)', '（旧数据）': '(legacy)',
     '已同步': 'Synced',
-    '点控件库里的控件即可加入画布，拖到想要的位置、拉右下角改大小；右侧改属性。改动会实时同步，点「进入全屏」看镜子效果（Esc 返回）。':
-      'Click a widget to add it to the canvas, drag to position, pull the bottom-right corner to resize. Edit properties on the right. Changes sync live — hit Enter Fullscreen to see the mirror (Esc to return).',
+    '点控件库里的控件即可加入画布，拖到想要的位置、拉右下角改大小；右侧改属性。改动会实时同步，点「进入全屏」查看展示效果（Esc 返回）。':
+      'Click a widget to add it to the canvas, drag to position, pull the bottom-right corner to resize. Edit properties on the right. Changes sync live — hit Enter Fullscreen to preview (Esc to return).',
     '语言': 'Language', '字体': 'Font', '检查更新': 'Check for updates', '作者信息': 'Author',
     // 制作器
     'Layout 名称': 'Layout name', '保存并同步': 'Save & Sync',
@@ -67,7 +68,8 @@
     '右键此设备添加硬件': 'Right-click this device to add hardware',
     '添加硬件 — ': 'Add hardware — ', '添加硬件': 'Add hardware', ' 添加硬件': ' Add hardware',
     '移除该硬件': 'Remove hardware', ' 移除该硬件': ' Remove hardware',
-    '全屏展示（镜子）': 'Show on mirror', ' 全屏展示（镜子）': ' Show on mirror',
+    '全屏展示（镜子）': 'Show fullscreen', ' 全屏展示（镜子）': ' Show fullscreen',
+    '全屏展示': 'Show fullscreen', ' 全屏展示': ' Show fullscreen',
     '收起': 'Collapse', '展开': 'Expand', '取消': 'Cancel', '添加': 'Add', '移除': 'Remove',
     '（本机）': '(This device)', '（远程）': '(Remote)', '本机 · ': 'This device · ',
     '本机节点未启动：请在 Castboard 目录运行 node castboard-node.mjs':
@@ -139,8 +141,8 @@
     language: ['界面语言', 'Language'],
     languageHint: ['切换后界面立即生效，偏好会保存在本机。', 'Applies instantly and is stored locally.'],
     font: ['界面字体', 'Interface font'],
-    fontHint: ['只影响客户端界面；镜子画布仍使用布局里设置的字体。',
-      'Affects the client shell only. The mirror keeps the fonts defined in your layout.'],
+    fontHint: ['只影响客户端界面；展示画面仍使用布局里设置的字体。',
+      'Affects the client shell only. The display keeps the fonts defined in your layout.'],
     systemFont: ['系统默认', 'System default'],
     checkUpdates: ['检查更新', 'Check for updates'],
     currentVersion: ['当前版本', 'Current version'],

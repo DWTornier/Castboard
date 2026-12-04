@@ -101,7 +101,7 @@
     box.appendChild(el('div', 'st-about-hero', [
       icon('frame_person'),
       el('div', 'st-about-name', ['Castboard']),
-      el('div', 'st-about-tag', [lang() === 'en' ? 'A mirror that knows who is standing in front of it.' : '一面知道谁站在面前的镜子。'])
+      el('div', 'st-about-tag', [lang() === 'en' ? 'A display that adapts to whoever is in front of it.' : '一块会感知面前是谁的展示屏。'])
     ]));
 
     box.appendChild(sectionTitle(T ? T.t('checkUpdates') : 'Check for updates'));

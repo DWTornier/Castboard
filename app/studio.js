@@ -1,12 +1,14 @@
 /* ============================================================
    Castboard · 制作器（手机主屏式）
    画布分两层：
-     · 模拟层（.st-sim）：用独立 runtime 实例把整块 1080×1920 舞台
-       按比例缩小渲染——就是「全屏模式缩小」，控件字体/间距/锚点与镜子
-       完全一致（字号用 cqw 相对舞台，两处天然同款）。
-     · UI 层（.st-ui）：只画网格 + 控件边界 + 选中高亮 + 拖拽/缩放手柄，
-       不参与视觉内容，保证所见即所得。
-   改动 debounce 发布 layout.set + layout.bind，镜子窗口随即同步。
+     · 模拟层（.st-sim）：独立 runtime 实例渲染整块 1080×1920 舞台，
+       整体缩小显示；字体/间距/锚点与全屏展示完全一致（cqw 相对舞台）。
+     · UI 层（.st-ui）：点阵网格 + 控件边界 + 选中高亮 + 拖拽/缩放手柄。
+   舞台尺寸固定，缩放由用户控制（滚轮 / 底部缩放条），不随窗口大小变化。
+
+   Layout 与设备解耦：Layout 是存到程序目录 layouts/ 的 .json 文件，
+   通过顶部「打开 / 新建 / 保存 / 另存为」管理；打开的文件作为标签页显示。
+   不再自动绑定到任何设备；「进入全屏」只是把当前文件发布给本机展示。
    ============================================================ */
 (function () {
   'use strict';
@@ -14,17 +16,22 @@
   var W = window.CastboardWidgets, rt = window.CastboardLayoutRuntime, store = window.CastboardStore;
   var TS = window.TornierService || { uid: 'v-local' };
   var F = window.CastboardFonts;
-  var root = null, model = null, selected = null, onSave = null, openFlag = false, drag = null;
-  var currentId = null, publishTimer = 0;
-  var simRt = null, simEl = null, uiEl = null, wrapEl = null, scale = 1;
+  var root = null, model = null, selected = null, openFlag = false, drag = null, onSave = null;
+  var simRt = null, simEl = null, uiEl = null, wrapEl = null;
+  var zoom = 0.4, zoomTimer = 0;
+  var ZOOM_MIN = 0.08, ZOOM_MAX = 1.5;
+
+  // 标签页：每个打开的文件
+  var tabs = [];        // [{ id, name, fileName|null, model, dirty }]
+  var activeTabId = null;
 
   var NUM_KEYS = { col: 1, row: 1, colSpan: 1, rowSpan: 1, z: 1, 'font.size': 1, 'props.strength': 0 };
   var WIDGET_ICONS = {
     clock: 'schedule', date: 'calendar_month', weather: 'cloud', map: 'route',
     text: 'text_fields', radar: 'radar', spacer: 'space_dashboard'
   };
-  var GUIDE_ZH = '点控件库里的控件即可加入画布，拖到想要的位置、拉右下角改大小；右侧改属性。改动会实时同步，点「进入全屏」看镜子效果（Esc 返回）。';
-  var GUIDE_EN = 'Click a widget to add it to the canvas, drag to position, pull the bottom-right corner to resize. Edit properties on the right. Changes sync live — hit Enter Fullscreen to see the mirror (Esc to return).';
+  var GUIDE_ZH = '从控件库点控件加入画布，拖到位置、拉右下角改大小；右侧改属性。改动只保存在本地文件里，点「进入全屏」查看展示效果（Esc 返回）。';
+  var GUIDE_EN = 'Click a widget to add it, drag to move, pull the bottom-right corner to resize. Changes live in a local file — hit Enter Fullscreen to preview (Esc to return).';
 
   function clone(o) { return JSON.parse(JSON.stringify(o || {})); }
   function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
@@ -45,23 +52,33 @@
       else if (k === 'onclick') n.addEventListener('click', attrs[k]);
       else n.setAttribute(k, attrs[k]);
     });
-    (kids || []).forEach(function (c) { if (c) n.appendChild(c); });
+    (kids || []).forEach(function (c) {
+      if (c == null) return;
+      n.appendChild(typeof c === 'string' ? document.createTextNode(c) : c);
+    });
     return n;
   }
+  function icon(name) { return node('span', { class: 'material-symbols-rounded', text: name }); }
 
   function build() {
     root = document.createElement('div');
     root.id = 'cbStudio';
     root.innerHTML = `
+      <div class="st-filebar">
+        <button id="stNew" class="ficn" data-tip="新建"><span class="material-symbols-rounded">note_add</span></button>
+        <button id="stOpen" class="ficn" data-tip="打开"><span class="material-symbols-rounded">folder_open</span></button>
+        <button id="stSave" class="ficn" data-tip="保存"><span class="material-symbols-rounded">save</span></button>
+        <button id="stSaveAs" class="ficn" data-tip="另存为"><span class="material-symbols-rounded">save_as</span></button>
+        <div class="st-tabs" id="stTabs"></div>
+        <span class="st-file-err" id="stFileErr"></span>
+      </div>
       <div class="st-top">
         <span class="t">制作器</span>
-        <input id="stName" placeholder="Layout 名称">
         <span class="cap">列</span><input id="stCols" type="number" min="1" max="24" value="12">
         <span class="cap">行</span><input id="stRows" type="number" min="1" max="40" value="20">
         <span class="sp"></span>
         <span id="stSaved" class="st-saved"></span>
         <button id="stFull" class="btn primary">进入全屏</button>
-        <button id="stSave" class="btn">保存并同步</button>
       </div>
       <div class="st-guide" id="stGuide">
         <span class="material-symbols-rounded">touch_app</span>
@@ -81,6 +98,12 @@
           <div class="st-actions"><button id="stExample" class="btn tiny">插入示例规则</button></div>
           <div class="st-err" id="stErr"></div>
         </div>
+      </div>
+      <div class="st-zoom-bar">
+        <button id="stZoomOut" class="zbtn"><span class="material-symbols-rounded">remove</span></button>
+        <input id="stZoomRange" type="range" min="8" max="150" step="1" value="40">
+        <button id="stZoomIn" class="zbtn"><span class="material-symbols-rounded">add</span></button>
+        <span class="st-zoom-val" id="stZoomVal">40%</span>
       </div>`;
     (document.getElementById('stHost') || document.getElementById('pane-studio') || document.body).appendChild(root);
 
@@ -102,7 +125,6 @@
       pal.appendChild(b);
     });
 
-    // 两层画布：模拟层 + UI 层，共享同一个缩放
     var cv = $('stCanvas');
     wrapEl = node('div', { class: 'st-stage-wrap' });
     simEl = node('div', { class: 'st-sim' });
@@ -119,60 +141,269 @@
       if (type && W.get(type)) dropWidget(type, ev.clientX, ev.clientY);
     });
 
+    // 缩放：滚轮 + 底部条
+    cv.addEventListener('wheel', function (ev) {
+      ev.preventDefault();
+      var factor = ev.deltaY < 0 ? 1.1 : (1 / 1.1);
+      zoomAt(ev.clientX, ev.clientY, factor);
+    }, { passive: false });
+    $('stZoomIn').addEventListener('click', function () { zoomBy(1.1); });
+    $('stZoomOut').addEventListener('click', function () { zoomBy(1 / 1.1); });
+    $('stZoomRange').addEventListener('input', function () {
+      setZoom(num(this.value, 40) / 100, null, null);
+    });
+
     $('stCols').addEventListener('change', function () {
-      model.grid.cols = clamp(num(this.value, 12), 1, 24); clampAll(); render(); preview();
+      model.grid.cols = clamp(num(this.value, 12), 1, 24); clampAll(); render(); markDirty();
     });
     $('stRows').addEventListener('change', function () {
-      model.grid.rows = clamp(num(this.value, 20), 1, 40); clampAll(); render(); preview();
+      model.grid.rows = clamp(num(this.value, 20), 1, 40); clampAll(); render(); markDirty();
     });
     $('stRules').addEventListener('change', function () {
-      try { model.rules = JSON.parse(this.value || '[]'); $('stErr').textContent = ''; renderSim(); renderCanvas(); preview(); }
+      try { model.rules = JSON.parse(this.value || '[]'); $('stErr').textContent = ''; renderSim(); renderCanvas(); markDirty(); }
       catch (e) { $('stErr').textContent = '规则 JSON 解析失败：' + e.message; }
     });
     $('stExample').addEventListener('click', function () {
       model.rules = clone(rt.defaults().rules);
       $('stRules').value = JSON.stringify(model.rules, null, 2);
-      $('stErr').textContent = ''; renderSim(); renderCanvas(); preview();
+      $('stErr').textContent = ''; renderSim(); renderCanvas(); markDirty();
     });
-    $('stFull').addEventListener('click', function () {
-      publishCurrent(true);
-      if (window.CastboardFullscreen) window.CastboardFullscreen.request();
-    });
-    $('stSave').addEventListener('click', function () { save(); });
+    $('stFull').addEventListener('click', function () { publishCurrent(true); enterFullscreen(); });
+    $('stNew').addEventListener('click', newLayout);
+    $('stOpen').addEventListener('click', openDialog);
+    $('stSave').addEventListener('click', function () { saveFile(false); });
+    $('stSaveAs').addEventListener('click', function () { saveFile(true); });
+
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', endDrag);
     window.addEventListener('pointercancel', endDrag);
-    window.addEventListener('resize', function () { if (openFlag) renderCanvas(); });
     window.addEventListener('castboard:langchange', function () {
       $('stGuideText').textContent = isEn() ? GUIDE_EN : GUIDE_ZH;
-      renderProps();
+      renderProps(); renderTabs();
     });
     window.addEventListener('castboard:fonts', function () { if (openFlag) { renderSim(); renderProps(); } });
     setInterval(function () { if (openFlag && simRt) simRt.tick(); }, 1000);
   }
 
-  /* ---------- 自动发布 / 保存 ---------- */
-  function newId() { return 'L-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6); }
-  function publishCurrent(immediate) {
-    if (!model) return null;
-    if (!currentId) currentId = newId();
-    var name = ($('stName') && $('stName').value || '').trim() || '未命名 Layout';
-    var doIt = function () {
-      store.publish('layout.set', { id: currentId, name: name, json: clone(model) });
-      store.publish('layout.bind', { layoutId: currentId, deviceUid: TS.uid });
-      var s = $('stSaved');
-      if (s) { s.textContent = isEn() ? 'Synced' : '已同步'; s.classList.add('on'); setTimeout(function () { s.classList.remove('on'); }, 1400); }
-    };
-    clearTimeout(publishTimer);
-    if (immediate) doIt(); else publishTimer = setTimeout(doIt, 260);
-    return currentId;
+  /* ---------- 文件：标签页 + 读写 layouts/ ---------- */
+  function tab() { return tabs.filter(function (t) { return t.id === activeTabId; })[0] || null; }
+  function api(dir) { return '/api/layouts' + (dir ? '/' + encodeURIComponent(dir) : ''); }
+
+  function newLayout() {
+    addTab({ name: '未命名 Layout', fileName: null, model: clone(rt.defaults()) });
+    renderTabs(); render();
   }
-  function save() {
+  function addTab(o) {
+    var id = 'tab-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    tabs.push({ id: id, name: o.name, fileName: o.fileName || null, model: o.model, dirty: false });
+    activeTabId = id;
+    model = o.model;
+    selected = null;
+  }
+  /* CefSharp 不支持 window.prompt/confirm，用自制对话框替代。 */
+  function dialogPrompt(title, placeholder, defaultValue) {
+    return new Promise(function (resolve) {
+      var overlay = node('div', { class: 'dv-overlay' });
+      var dlg = node('div', { class: 'dv-dialog st-dialog' });
+      dlg.style.width = 'min(420px, 92vw)';
+      var head = node('div', { class: 'st-set-head' }, [icon('drive_file_rename_outline'), node('span', null, [title])]);
+      var x = node('button', { class: 'icn st-set-close' }, [icon('close')]);
+      x.addEventListener('click', function () { overlay.remove(); resolve(null); });
+      head.appendChild(x);
+      dlg.appendChild(head);
+      var body = node('div', { class: 'st-set-body' });
+      var inp = node('input', { type: 'text', placeholder: placeholder || '' });
+      inp.value = defaultValue || '';
+      inp.style.width = '100%';
+      body.appendChild(inp);
+      dlg.appendChild(body);
+      var foot = node('div', { class: 'st-set-foot' });
+      var ok = node('button', { class: 'btn primary', text: isEn() ? 'OK' : '确定' });
+      var cancel = node('button', { class: 'btn', text: isEn() ? 'Cancel' : '取消' });
+      function done(v) { overlay.remove(); resolve(v); }
+      ok.addEventListener('click', function () { done(inp.value); });
+      cancel.addEventListener('click', function () { done(null); });
+      inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') done(inp.value); if (e.key === 'Escape') done(null); });
+      foot.appendChild(cancel); foot.appendChild(ok);
+      dlg.appendChild(foot);
+      overlay.appendChild(dlg);
+      overlay.addEventListener('mousedown', function (e) { if (e.target === overlay) done(null); });
+      document.body.appendChild(overlay);
+      setTimeout(function () { inp.focus(); inp.select(); }, 30);
+    });
+  }
+  function dialogConfirm(message) {
+    return new Promise(function (resolve) {
+      var overlay = node('div', { class: 'dv-overlay' });
+      var dlg = node('div', { class: 'dv-dialog st-dialog' });
+      dlg.style.width = 'min(420px, 92vw)';
+      var body = node('div', { class: 'st-set-body' }, [node('div', { class: 'st-font-preview', text: message })]);
+      dlg.appendChild(body);
+      var foot = node('div', { class: 'st-set-foot' });
+      var ok = node('button', { class: 'btn primary', text: isEn() ? 'OK' : '确定' });
+      var cancel = node('button', { class: 'btn', text: isEn() ? 'Cancel' : '取消' });
+      ok.addEventListener('click', function () { overlay.remove(); resolve(true); });
+      cancel.addEventListener('click', function () { overlay.remove(); resolve(false); });
+      foot.appendChild(cancel); foot.appendChild(ok);
+      dlg.appendChild(foot);
+      overlay.appendChild(dlg);
+      overlay.addEventListener('mousedown', function (e) { if (e.target === overlay) { overlay.remove(); resolve(false); } });
+      document.body.appendChild(overlay);
+      ok.focus();
+    });
+  }
+  function dialogChoice(title, items, makeLabel) {
+    // items: [{ name, ... }]，返回选中的 name 或 null
+    return new Promise(function (resolve) {
+      var overlay = node('div', { class: 'dv-overlay' });
+      var dlg = node('div', { class: 'dv-dialog st-dialog' });
+      dlg.style.width = 'min(520px, 92vw)';
+      var head = node('div', { class: 'st-set-head' }, [icon('folder_open'), node('span', null, [title])]);
+      var x = node('button', { class: 'icn st-set-close' }, [icon('close')]);
+      x.addEventListener('click', function () { overlay.remove(); resolve(null); });
+      head.appendChild(x);
+      dlg.appendChild(head);
+      var body = node('div', { class: 'st-set-body' });
+      var list = node('div', { class: 'st-pal' });
+      items.forEach(function (it) {
+        var b = node('button', { class: 'st-pal-btn' }, [node('span', null, [makeLabel(it)])]);
+        b.style.borderColor = 'transparent';
+        b.addEventListener('click', function () { overlay.remove(); resolve(it.name); });
+        list.appendChild(b);
+      });
+      body.appendChild(list);
+      dlg.appendChild(body);
+      overlay.appendChild(dlg);
+      overlay.addEventListener('mousedown', function (e) { if (e.target === overlay) { overlay.remove(); resolve(null); } });
+      document.body.appendChild(overlay);
+    });
+  }
+
+  function closeTab(id) {
+    var i = tabs.map(function (t) { return t.id; }).indexOf(id);
+    if (i < 0) return;
+    var t = tabs[i];
+    if (t.dirty) {
+      dialogConfirm((isEn() ? 'Discard unsaved changes to ' : '丢弃未保存的改动：') + t.name + '?')
+        .then(function (yes) { if (yes) doClose(i, id); });
+      return;
+    }
+    doClose(i, id);
+  }
+  function doClose(i, id) {
+    tabs.splice(i, 1);
+    if (!tabs.length) { addTab({ name: '未命名 Layout', fileName: null, model: clone(rt.defaults()) }); }
+    if (activeTabId === id) { activeTabId = tabs[Math.max(0, i - 1)].id; model = tab().model; }
+    renderTabs(); render();
+  }
+  function activateTab(id) {
+    var t = tab();
+    if (t) { t.model = model; }
+    activeTabId = id;
+    model = tab().model;
+    selected = null;
+    renderTabs(); render();
+  }
+  function markDirty() {
+    var t = tab(); if (t) { t.dirty = true; t.name = currentName(); t.model = model; }
+    renderTabs();
+  }
+  function currentName() {
+    var t = tab();
+    return (t && t.name) || '未命名 Layout';
+  }
+
+  function renderTabs() {
+    var box = $('stTabs'); if (!box) return;
+    box.textContent = '';
+    tabs.forEach(function (t) {
+      var b = node('div', { class: 'st-tab' + (t.id === activeTabId ? ' on' : '') });
+      b.appendChild(node('span', { class: 'st-tab-name', text: t.name }));
+      if (t.dirty) b.appendChild(node('span', { class: 'st-tab-dirty', text: '●' }));
+      var x = node('span', { class: 'st-tab-x', text: '×' });
+      x.addEventListener('click', function (ev) { ev.stopPropagation(); closeTab(t.id); });
+      b.appendChild(x);
+      b.addEventListener('click', function () { activateTab(t.id); });
+      box.appendChild(b);
+    });
+  }
+
+  function fileApi(method, rel, body) {
+    return fetch(api(rel), {
+      method: method,
+      headers: body !== undefined ? { 'Content-Type': 'application/json' } : undefined,
+      body: body !== undefined ? JSON.stringify(body) : undefined
+    }).then(function (r) { return r.ok ? r.json() : r.json().then(function (j) { throw new Error(j.error || r.status); }); });
+  }
+
+  function listFiles() { return fileApi('GET', ''); }
+  function readFile(name) { return fileApi('GET', name); }
+  function writeFile(name, json) { return fileApi('PUT', name, json); }
+
+  function saveFile(as) {
     try { model.rules = JSON.parse($('stRules').value || '[]'); }
     catch (e) { $('stErr').textContent = '规则 JSON 解析失败：' + e.message; return; }
-    publishCurrent(true);
-    var cb = onSave;
-    if (cb) cb(($('stName').value || '').trim() || '未命名 Layout', clone(model));
+    var t = tab();
+    var fileName = as ? null : t.fileName;
+    var doSave = function (name) {
+      var json = clone(model);
+      // 布局名跟随文件名（去掉 .json）；文件名才是 Layout 的正式标识
+      json.name = name.replace(/\.json$/, '');
+      writeFile(name, json).then(function (r) {
+        t.fileName = r.name; t.name = json.name; t.dirty = false;
+        fileErr('');
+        var s = $('stSaved');
+        if (s) { s.textContent = isEn() ? 'Saved' : '已保存'; s.classList.add('on'); setTimeout(function () { s.classList.remove('on'); }, 1400); }
+        renderTabs();
+      }).catch(function (e) { fileErr(e.message); });
+    };
+    if (fileName) { doSave(fileName); return; }
+    var base = (t && t.name) || 'Layout';
+    var name = base.replace(/[\\/:*?"<>|]/g, '') + '.json';
+    dialogPrompt(isEn() ? 'Save as — file name' : '另存为 — 文件名', 'name.json', name)
+      .then(function (r) {
+        if (!r) return;
+        r = r.trim().replace(/[\\/:*?"<>|]/g, '');
+        if (!r) return;
+        doSave(r.endsWith('.json') ? r : r + '.json');
+      });
+  }
+
+  function openDialog() {
+    listFiles().then(function (res) {
+      var files = (res && res.files) || [];
+      if (!files.length) { fileErr(isEn() ? 'No layouts yet — New then Save As.' : '还没有布局文件 —— 先新建再另存为。'); return; }
+      dialogChoice(isEn() ? 'Open layout' : '打开布局', files, function (f) {
+        return f.name.replace(/\.json$/, '') + '  ·  ' + Math.round(f.size / 1024) + ' KB';
+      }).then(function (name) {
+        if (!name) return;
+        readFile(name).then(function (json) {
+          var m = json && json.elements ? json : (json && json.json ? json.json : null);
+          if (!m) { fileErr('Invalid layout'); return; }
+          addTab({ name: (json.name || name.replace(/\.json$/, '')), fileName: name, model: m });
+          renderTabs(); render();
+          fileErr('');
+        }).catch(function (e) { fileErr(e.message); });
+      });
+    }).catch(function (e) { fileErr(e.message); });
+  }
+
+  function fileErr(msg) {
+    var e = $('stFileErr'); if (e) e.textContent = msg || '';
+  }
+
+  /* ---------- 进入全屏：把当前文件发布给本机展示，不解耦绑定 ---------- */
+  function enterFullscreen() {
+    if (window.CastboardFullscreen) window.CastboardFullscreen.request(TS.uid);
+  }
+  function publishCurrent(immediate) {
+    if (!model) return;
+    var doIt = function () {
+      store.publish('layout.set', { id: '__preview__', name: currentName(), json: clone(model) });
+      store.publish('layout.bind', { layoutId: '__preview__', deviceUid: TS.uid });
+    };
+    clearTimeout(zoomTimer);
+    if (immediate) doIt(); else zoomTimer = setTimeout(doIt, 260);
   }
 
   /* ---------- 布局元素 ---------- */
@@ -187,7 +418,7 @@
     var w = W.get(type); if (!w) return;
     var e = makeElement(type);
     model.elements.push(e);
-    selected = e.id; clampAll(); render(); preview();
+    selected = e.id; clampAll(); render(); markDirty();
   }
   function dropWidget(type, clientX, clientY) {
     var cv = $('stCanvas'); if (!cv) return;
@@ -198,7 +429,7 @@
     e.colSpan = clamp(e.colSpan, 1, cols() - e.col);
     e.rowSpan = clamp(e.rowSpan, 1, rows() - e.row);
     model.elements.push(e);
-    selected = e.id; clampAll(); render(); preview();
+    selected = e.id; clampAll(); render(); markDirty();
   }
   function makeElement(type) {
     var w = W.get(type);
@@ -209,30 +440,62 @@
     return e;
   }
 
-  /* ---------- 模拟层：整块镜子缩小 ---------- */
-  function computeScale() {
-    var cv = $('stCanvas'); if (!cv) return 1;
-    var w = cv.clientWidth || 360;
-    return w / rt.STAGE_W;
-  }
-  function renderSim() {
-    if (!simRt || !model) return;
-    scale = computeScale();
-    simRt.apply(model, store.sensors ? store.sensors() : {});
-    // 模拟层尺寸固定 1080×1920，通过 wrap 的 transform 整体缩小
+  /* ---------- 缩放 ---------- */
+  function applyZoom() {
     if (wrapEl) {
-      wrapEl.style.transform = 'scale(' + scale.toFixed(6) + ')';
+      wrapEl.style.transform = 'scale(' + zoom.toFixed(5) + ')';
       wrapEl.style.transformOrigin = '0 0';
     }
+    var cv = $('stCanvas'); if (cv) {
+      cv.style.width = Math.round(rt.STAGE_W * zoom) + 'px';
+      cv.style.height = Math.round(rt.STAGE_H * zoom) + 'px';
+    }
+    var range = $('stZoomRange'); if (range) range.value = String(Math.round(zoom * 100));
+    var val = $('stZoomVal'); if (val) val.textContent = Math.round(zoom * 100) + '%';
+  }
+  function setZoom(z, cx, cy) {
+    var old = zoom;
+    zoom = clamp(z, ZOOM_MIN, ZOOM_MAX);
+    if (zoom === old) return;
+    // 缩放锚点：保持画布内容点 (cx, cy) 相对画布位置不变（画布居中，直接改尺寸即可）
+    var center = root.querySelector('.st-center');
+    if (cx != null && cy != null && center) {
+      var rect = $('stCanvas').getBoundingClientRect();
+      var px = (cx - rect.left) / rect.width;   // 鼠标在画布中的比例位置
+      var py = (cy - rect.top) / rect.height;
+      applyZoom();
+      // 画布尺寸变化后，把鼠标下的点滚回鼠标下
+      var nrect = $('stCanvas').getBoundingClientRect();
+      var wantX = cx - px * nrect.width;
+      var wantY = cy - py * nrect.height;
+      center.scrollLeft += (wantX - nrect.left);
+      center.scrollTop += (wantY - nrect.top);
+    } else {
+      applyZoom();
+    }
+  }
+  function zoomAt(cx, cy, factor) { setZoom(zoom * factor, cx, cy); }
+  function zoomBy(factor) {
+    // 以画布可视中心为锚点
+    var center = root.querySelector('.st-center'); if (!center) { setZoom(zoom * factor, null, null); return; }
+    var r = center.getBoundingClientRect();
+    var mx = r.left + r.width / 2, my = r.top + r.height / 2;
+    setZoom(zoom * factor, mx, my);
   }
 
-  /* ---------- UI 层：边界 + 拖拽（坐标 = 舞台坐标，与模拟层严格对齐） ---------- */
+  /* ---------- 模拟层 ---------- */
+  function renderSim() {
+    if (!simRt || !model) return;
+    simRt.apply(model, store.sensors ? store.sensors() : {});
+    applyZoom();
+  }
+
+  /* ---------- UI 层：边界 + 拖拽 ---------- */
   function renderCanvas() {
     var cv = $('stCanvas'); if (!cv || !uiEl) return;
     uiEl.style.setProperty('--st-cols', cols());
     uiEl.style.setProperty('--st-rows', rows());
     uiEl.textContent = '';
-    // 边界框用「应用规则后」的位置（simRt.state().boxes），与模拟层、全屏镜子完全一致
     var state = simRt ? simRt.state() : null;
     var els = state && state.elements.length ? state.elements : (model.elements || []);
     var boxes = state && state.boxes ? state.boxes : {};
@@ -258,7 +521,7 @@
     var cellW = (rt.STAGE_W - g * 2) / cols(), cellH = (rt.STAGE_H - g * 2) / rows();
     drag = { id: e.id, mode: mode, box: box, sx: ev.clientX, sy: ev.clientY,
       col: num(e.col, 0), row: num(e.row, 0), cs: num(e.colSpan, 1), rs: num(e.rowSpan, 1),
-      cellW: cellW * scale, cellH: cellH * scale };
+      cellW: cellW * zoom, cellH: cellH * zoom };
     box.classList.add('sel', 'snap');
   }
   function onMove(ev) {
@@ -272,14 +535,13 @@
       e.colSpan = clamp(Math.round(drag.cs + dx / drag.cellW), 1, cols() - e.col);
       e.rowSpan = clamp(Math.round(drag.rs + dy / drag.cellH), 1, rows() - e.row);
     }
-    // 拖动中只实时更新模拟层与边界位置，结束后统一发布
     renderSim();
     renderCanvas();
   }
   function endDrag() {
     if (!drag) return;
     drag.box.classList.remove('snap'); drag = null;
-    renderSim(); renderCanvas(); preview();
+    renderSim(); renderCanvas(); markDirty();
   }
 
   /* ---------- 属性面板 ---------- */
@@ -321,7 +583,6 @@
     wrap.appendChild(sel);
     return wrap;
   }
-  /** 字体：家族 + 变体，两个下拉；只把稳定 ID 写进 Layout。 */
   function propFont(f) {
     var famId = String(f.family || '');
     var def = F ? F.family(famId) : null;
@@ -360,7 +621,7 @@
     }
     else if (key.indexOf('props.') === 0) { e.props = e.props || {}; e.props[key.slice(6)] = v; }
     else e[key] = v;
-    clampAll(); renderSim(); renderCanvas(); renderProps(); preview();
+    clampAll(); renderSim(); renderCanvas(); renderProps(); markDirty();
   }
   function renderProps() {
     var box = $('stProps'); if (!box) return;
@@ -396,7 +657,7 @@
     var del = node('button', { class: 'btn tiny danger', text: '删除控件' });
     del.addEventListener('click', function () {
       model.elements = (model.elements || []).filter(function (x) { return x.id !== e.id; });
-      selected = null; render(); preview();
+      selected = null; render(); markDirty();
     });
     box.appendChild(node('div', { class: 'st-actions' }, [del]));
   }
@@ -405,29 +666,22 @@
     $('stRules').value = JSON.stringify(model.rules || [], null, 2);
     renderSim(); renderCanvas(); renderProps();
   }
-  function preview() {
-    publishCurrent(false);
-  }
 
   function open(layout, cb) {
     if (!root) build();
-    model = clone(layout && layout.json ? layout.json : rt.defaults());
-    if (!model.grid) model.grid = { cols: 12, rows: 20, gap: 8 };
-    if (!Array.isArray(model.elements)) model.elements = [];
-    if (!Array.isArray(model.rules)) model.rules = [];
+    var m = clone(layout && layout.json ? layout.json : rt.defaults());
+    if (!m.grid) m.grid = { cols: 12, rows: 20, gap: 8 };
+    if (!Array.isArray(m.elements)) m.elements = [];
+    if (!Array.isArray(m.rules)) m.rules = [];
+    tabs = [];
+    addTab({ name: (layout && layout.name) || '未命名 Layout', fileName: null, model: m });
     onSave = cb || null;
-    currentId = (layout && layout.id) || newId();
-    selected = model.elements.length ? model.elements[0].id : null;
-    $('stName').value = (layout && layout.name) || '';
-    $('stErr').textContent = '';
     $('stGuideText').textContent = isEn() ? GUIDE_EN : GUIDE_ZH;
-    clampAll(); root.classList.add('on'); openFlag = true;
-    render();
-    publishCurrent(true);
+    root.classList.add('on'); openFlag = true;
+    renderTabs(); render();
   }
   function close() {
     if (!openFlag) return;
-    publishCurrent(true);
     root.classList.remove('on'); openFlag = false; onSave = null;
     if (rt && rt.reapply) rt.reapply();
   }
@@ -435,6 +689,6 @@
   window.CastboardStudio = {
     open: open, close: close, isOpen: function () { return openFlag; },
     render: function () { if (root) render(); },
-    publish: function () { return publishCurrent(true); }
+    publish: function () { publishCurrent(true); }
   };
 })();

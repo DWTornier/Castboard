@@ -145,6 +145,8 @@ namespace Castboard.Client
                 }
                 if (path == "/api/route") { Route(res, ctx); return; }
 
+                if (path.StartsWith("/api/layouts")) { LayoutsApi(res, ctx); return; }
+
                 Static(res, ctx); // 静态文件
             }
             catch (Exception ex)
@@ -272,6 +274,62 @@ namespace Castboard.Client
                 catch (Exception ex) { attempts.Add(new { provider = id, ok = false, error = ex.Message }); }
             }
             res.StatusCode = 502; Json(res, new { error = "所有地图服务均失败", attempts });
+        }
+
+        // ---------- Layout 文件（存程序目录 layouts/，与设备无关） ----------
+        private string LayoutsDir
+        {
+            get
+            {
+                var dir = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "layouts");
+                if (!Directory.Exists(dir)) Directory.CreateDirectory(dir);
+                return dir;
+            }
+        }
+        private void LayoutsApi(HttpListenerResponse res, HttpListenerContext ctx)
+        {
+            // 只允许本机访问（文件是用户本地资产）
+            if (!IsLoopback(ctx.Request.RemoteEndPoint)) { res.StatusCode = 403; Json(res, new { error = "layouts 只允许本机访问" }); return; }
+
+            var rel = ctx.Request.Url.AbsolutePath.Substring("/api/layouts".Length).Trim('/');
+            if (ctx.Request.HttpMethod == "GET" && rel == "")
+            {
+                var files = Directory.GetFiles(LayoutsDir, "*.json")
+                    .Select(f => new FileInfo(f))
+                    .OrderByDescending(f => f.LastWriteTimeUtc)
+                    .Select(f => new { name = f.Name, size = f.Length, mtime = new DateTimeOffset(f.LastWriteTimeUtc).ToUnixTimeMilliseconds() })
+                    .ToList();
+                Json(res, new { dir = LayoutsDir, files });
+                return;
+            }
+            if (rel == "" || rel.IndexOf("..") >= 0 || rel.IndexOf('/') >= 0 || rel.IndexOf('\\') >= 0) { res.StatusCode = 400; Json(res, new { error = "非法文件名" }); return; }
+            var name = rel.EndsWith(".json") ? rel : rel + ".json";
+            var path = Path.Combine(LayoutsDir, name);
+
+            if (ctx.Request.HttpMethod == "GET")
+            {
+                if (!File.Exists(path)) { res.StatusCode = 404; Json(res, new { error = "not found" }); return; }
+                var bytes = File.ReadAllBytes(path);
+                res.ContentType = "application/json; charset=utf-8";
+                res.ContentLength64 = bytes.Length;
+                res.OutputStream.Write(bytes, 0, bytes.Length);
+                res.Close(); return;
+            }
+            if (ctx.Request.HttpMethod == "PUT" || ctx.Request.HttpMethod == "POST")
+            {
+                var body = ReadBody(ctx);
+                var json = body.ToString(Formatting.Indented);
+                File.WriteAllText(path, json, new UTF8Encoding(false));
+                Json(res, new { ok = true, name });
+                return;
+            }
+            if (ctx.Request.HttpMethod == "DELETE")
+            {
+                if (File.Exists(path)) File.Delete(path);
+                Json(res, new { ok = true });
+                return;
+            }
+            res.StatusCode = 405; Json(res, new { error = "method" });
         }
 
         // ---------- 静态文件 ----------

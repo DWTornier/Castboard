@@ -297,7 +297,7 @@
     e.preventDefault(); closeCtx(); closePreview();
     var m = el('div', 'dv-menu');
     m.appendChild(menuItem(el('span', null, [icon('add', 'dv-menu-ic'), ' 添加硬件']), function () { openAddHardware(d); }));
-    m.appendChild(menuItem(el('span', null, [icon('open_in_full', 'dv-menu-ic'), ' 全屏展示（镜子）']), function () {
+    m.appendChild(menuItem(el('span', null, [icon('open_in_full', 'dv-menu-ic'), ' 全屏展示']), function () {
       if (window.CastboardFullscreen) window.CastboardFullscreen.request(d.uid);
     }));
     if (isLocal(d)) m.appendChild(el('div', 'dv-menu-note', ['本机 · ' + d.uid]));
@@ -526,7 +526,7 @@
   function buildFoot() {
     var foot = el('div', 'dv-foot');
     var fs = el('button', 'icn');
-    fs.setAttribute('data-tip', '进入全屏（镜子模式）');
+    fs.setAttribute('data-tip', '进入全屏');
     fs.appendChild(icon('fullscreen'));
     fs.addEventListener('click', function () {
       if (window.CastboardFullscreen) window.CastboardFullscreen.request(TS.uid);

@@ -43,7 +43,8 @@ body.view-mirror #client { display: none; }
 body.view-mirror #stage { display: block; }
 
 #stage [data-cb-el] { transition: left .55s cubic-bezier(.2,0,0,1), top .55s cubic-bezier(.2,0,0,1), width .55s, height .55s, opacity .42s; }
-#stage [data-cb-el].cb-font-size * { font-size: inherit !important; }
+/* 字号：无论全屏 #stage 还是编辑器模拟层 .st-sim，设了 font.size 后子元素都继承父级字号 */
+[data-cb-el].cb-font-size * { font-size: inherit !important; }
 
 /* ============================================================
    客户端主题 token（material-you-theme-netease 默认动态色）
@@ -529,20 +530,46 @@ input[type=checkbox] { accent-color: var(--md-accent-color); }
    ============================================================ */
 #cbStudio { display: none; flex: 1; min-width: 0; height: 100%; flex-direction: column; }
 #cbStudio.on { display: flex; }
+
+/* 文件工具栏（打开 / 新建 / 保存 / 另存为）+ 标签页 */
+.st-filebar { display: flex; align-items: center; gap: 4px; flex: none; height: 44px; padding: 0 14px; }
+.st-filebar .ficn {
+  width: 36px; height: 36px; border-radius: 100px; flex: none;
+  display: flex; align-items: center; justify-content: center;
+  color: rgba(var(--md-accent-color-secondary-rgb), .9);
+  transition: background-color .2s ease;
+}
+.st-filebar .ficn:hover { background: rgba(var(--md-accent-color-secondary-rgb), .1); }
+.st-filebar .ficn .material-symbols-rounded { font-size: 22px; }
+.st-tabs { display: flex; align-items: center; gap: 4px; margin-left: 8px; min-width: 0; overflow-x: auto; flex: 1; }
+.st-tab {
+  display: flex; align-items: center; gap: 6px; flex: none; max-width: 200px;
+  height: 32px; padding: 0 6px 0 12px; border-radius: 100px; cursor: pointer;
+  background: rgba(var(--md-accent-color-rgb), .06); color: rgba(var(--md-accent-color-secondary-rgb), .85);
+  font-size: 12px; transition: background-color .2s ease;
+}
+.st-tab:hover { background: rgba(var(--md-accent-color-rgb), .12); }
+.st-tab.on { background: rgba(var(--md-accent-color-rgb), .16); color: var(--md-accent-color); font-weight: 600; }
+.st-tab .st-tab-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.st-tab .st-tab-dirty { color: var(--md-accent-color); font-size: 14px; }
+.st-tab .st-tab-x { width: 20px; height: 20px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 14px; opacity: .6; }
+.st-tab .st-tab-x:hover { background: rgba(var(--md-accent-color-rgb), .2); opacity: 1; }
+.st-filebar .st-file-err { color: var(--md-error); font-size: 11px; margin-left: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
 .st-top {
   display: flex; align-items: center; gap: 10px; flex: none;
-  height: 60px; padding: 0 20px;
+  height: 52px; padding: 0 20px;
 }
-.st-top .t { font-size: 16px; font-weight: bold; color: var(--md-accent-color-secondary); }
+.st-top .t { font-size: 15px; font-weight: bold; color: var(--md-accent-color-secondary); }
 .st-top .cap { color: var(--md-on-surface-variant); font-size: 12px; }
-.st-top input { width: 140px; height: 36px; }
-.st-top input[type=number] { width: 60px; }
+.st-top input { width: 140px; height: 34px; }
+.st-top input[type=number] { width: 56px; }
 .st-top .sp { flex: 1; }
 .st-saved { font-size: 11px; color: var(--cb-muted); opacity: 0; transition: opacity .25s; white-space: nowrap; }
 .st-saved.on { opacity: 1; }
 .st-guide {
   display: flex; align-items: center; gap: 8px; flex: none;
-  margin: 0 20px 4px; padding: 9px 14px; border-radius: 12px;
+  margin: 0 20px 4px; padding: 8px 14px; border-radius: 12px;
   background: rgba(var(--md-accent-color-rgb), .07);
   font-size: 12px; line-height: 1.5; color: var(--cb-label);
 }
@@ -561,29 +588,46 @@ input[type=checkbox] { accent-color: var(--md-accent-color); }
 }
 .st-pal-btn:hover { background: rgba(var(--md-accent-color-rgb), 0.12); }
 .st-pal-ic { font-size: 20px; color: rgba(var(--md-accent-color-secondary-rgb), 0.8); }
-.st-center { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: center; padding: 8px 16px 20px; overflow: hidden; }
+
+/* 画布区：可滚动，舞台固定尺寸，缩放由用户控制 */
+.st-center { flex: 1; min-width: 0; min-height: 0; position: relative; overflow: auto; padding: 16px; }
 .st-canvas {
-  position: relative; height: 100%; width: auto; max-width: 100%; aspect-ratio: 1080 / 1920; flex: none;
+  position: relative; margin: 0 auto; flex: none;
   background: #000; border-radius: 16px; box-shadow: var(--md-card-shadow);
   touch-action: none; overflow: hidden;
 }
-/* 两层画布：模拟层（整块镜子缩小）+ UI 层（边界/拖拽），共用同一缩放 */
+/* 两层画布：模拟层（整块舞台缩小）+ UI 层（边界/拖拽），共用同一缩放 */
 .st-stage-wrap {
   position: absolute; left: 0; top: 0; width: 1080px; height: 1920px;
   transform-origin: 0 0; pointer-events: none;
 }
 .st-sim {
   position: absolute; inset: 0; overflow: hidden; background: #000;
-  container-type: size; /* 让控件的 cqw/cqh 相对 1080×1920 舞台，和镜子一致 */
+  container-type: size; /* 让控件的 cqw/cqh 相对 1080×1920 舞台 */
 }
 .st-sim .wgt { pointer-events: none; }
 .st-ui { position: absolute; inset: 0; z-index: 5; pointer-events: auto; }
-/* 舞台网格线 */
+/* 舞台网格点阵（辅助判断位置，仅编辑器出现） */
 .st-ui {
-  background-image: linear-gradient(to right, rgba(208,188,255,.08) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(208,188,255,.08) 1px, transparent 1px);
+  background-image: radial-gradient(circle, rgba(208,188,255,.35) 1.6px, transparent 1.6px);
   background-size: calc(100% / var(--st-cols,12)) calc(100% / var(--st-rows,20));
+  background-position: 0 0;
 }
+
+/* 底部缩放条 */
+.st-zoom-bar {
+  flex: none; display: flex; align-items: center; justify-content: center; gap: 12px;
+  height: 46px; padding: 0 16px;
+}
+.st-zoom-bar .material-symbols-rounded { font-size: 18px; }
+.st-zoom-bar .zbtn {
+  width: 32px; height: 32px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+  color: rgba(var(--md-accent-color-secondary-rgb), .9);
+  transition: background-color .2s ease;
+}
+.st-zoom-bar .zbtn:hover { background: rgba(var(--md-accent-color-secondary-rgb), .1); }
+.st-zoom-bar input[type=range] { width: 220px; height: 4px; padding: 0; accent-color: var(--md-accent-color); }
+.st-zoom-val { font-size: 12px; color: var(--cb-muted); min-width: 44px; text-align: center; font-variant-numeric: tabular-nums; }
 .st-el {
   position: absolute; border-radius: 8px; border: 1.5px solid var(--cb-el-border);
   background: transparent; color: var(--cb-el-fg);
