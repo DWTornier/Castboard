@@ -140,6 +140,9 @@
       var grid = layout.grid || { cols: 12, rows: 20, gap: 8 };
       var boxes = {}, used = {};
       ev.elements.forEach(function (el) {
+        // 旧类型迁移：date→calendar 等，兼容历史保存的布局
+        var t = W.migrate ? W.migrate(el.type) : el.type;
+        if (t !== el.type) { el.type = t; }
         var w = W.get(el.type);
         if (!w) return;
         used[el.id] = true;

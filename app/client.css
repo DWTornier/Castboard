@@ -589,14 +589,16 @@ input[type=checkbox] { accent-color: var(--md-accent-color); }
 .st-pal-btn:hover { background: rgba(var(--md-accent-color-rgb), 0.12); }
 .st-pal-ic { font-size: 20px; color: rgba(var(--md-accent-color-secondary-rgb), 0.8); }
 
-/* 画布区：可滚动，舞台固定尺寸，缩放由用户控制 */
-.st-center { flex: 1; min-width: 0; min-height: 0; position: relative; overflow: auto; padding: 16px; }
+/* 画布区：舞台固定尺寸，缩放由用户控制（pan-zoom） */
+.st-center { flex: 1; min-width: 0; min-height: 0; position: relative; overflow: hidden; }
 .st-canvas {
-  position: relative; margin: 0 auto; flex: none;
+  position: absolute; left: 0; top: 0;
+  width: 1080px; height: 1920px;
   background: #000; border-radius: 16px; box-shadow: var(--md-card-shadow);
   touch-action: none; overflow: hidden;
 }
-/* 两层画布：模拟层（整块舞台缩小）+ UI 层（边界/拖拽），共用同一缩放 */
+.st-canvas.st-panning { cursor: grabbing; }
+/* 两层画布：模拟层（整块舞台缩放）+ UI 层（边界/拖拽），共用同一 transform */
 .st-stage-wrap {
   position: absolute; left: 0; top: 0; width: 1080px; height: 1920px;
   transform-origin: 0 0; pointer-events: none;
@@ -607,11 +609,14 @@ input[type=checkbox] { accent-color: var(--md-accent-color); }
 }
 .st-sim .wgt { pointer-events: none; }
 .st-ui { position: absolute; inset: 0; z-index: 5; pointer-events: auto; }
-/* 舞台网格点阵（辅助判断位置，仅编辑器出现） */
+/* 网格点阵：和 boxFor 同一几何 —— 格间距 = (1080 - 2*gap)/cols，起始偏移 gap+gap/2，
+   让点落在每个格子的角点上，控件边界卡在点上（仅编辑器出现，不进全屏） */
 .st-ui {
-  background-image: radial-gradient(circle, rgba(208,188,255,.35) 1.6px, transparent 1.6px);
-  background-size: calc(100% / var(--st-cols,12)) calc(100% / var(--st-rows,20));
-  background-position: 0 0;
+  --st-gap: 8;
+  /* 点阵：3px 圆点，落在每个格子的角点（boxFor 几何），缩放后仍清晰可见 */
+  background-image: radial-gradient(circle, rgba(208,188,255,.65) 3px, transparent 3.5px);
+  background-size: calc((1080px - 2 * var(--st-gap,8) * 1px) / var(--st-cols,12)) calc((1920px - 2 * var(--st-gap,8) * 1px) / var(--st-rows,20));
+  background-position: calc(var(--st-gap,8) * 1px + var(--st-gap,8) * 0.5px) calc(var(--st-gap,8) * 1px + var(--st-gap,8) * 0.5px);
 }
 
 /* 底部缩放条 */

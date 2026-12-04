@@ -106,7 +106,7 @@
     var pal = $('stPal');
     W.list.forEach(function (w) {
       var b = node('button', { class: 'st-pal-btn' });
-      b.style.borderColor = w.color;
+      b.style.borderColor = w.tint || 'transparent';
       var ic = document.createElement('span');
       ic.className = 'material-symbols-rounded st-pal-ic';
       ic.textContent = w.icon || 'widgets';
@@ -137,7 +137,7 @@
       if (type && W.get(type)) dropWidget(type, ev.clientX, ev.clientY);
     });
 
-    // 缩放：滚轮 + 底部条
+    // 缩放：滚轮（朝鼠标位置）+ 底部条
     cv.addEventListener('wheel', function (ev) {
       ev.preventDefault();
       var factor = ev.deltaY < 0 ? 1.1 : (1 / 1.1);
@@ -147,6 +147,26 @@
     $('stZoomOut').addEventListener('click', function () { zoomBy(1 / 1.1); });
     $('stZoomRange').addEventListener('input', function () {
       setZoom(num(this.value, 40) / 100, null, null);
+    });
+
+    // 右键拖动平移视图；也支持中键
+    cv.addEventListener('contextmenu', function (ev) { ev.preventDefault(); });
+    cv.addEventListener('mousedown', function (ev) {
+      if (ev.button !== 2 && ev.button !== 1) return;
+      ev.preventDefault();
+      panning = { sx: ev.clientX, sy: ev.clientY, px: pan.x, py: pan.y };
+      cv.classList.add('st-panning');
+    });
+    window.addEventListener('mousemove', function (ev) {
+      if (!panning) return;
+      pan.x = panning.px + (ev.clientX - panning.sx);
+      pan.y = panning.py + (ev.clientY - panning.sy);
+      applyZoom();
+    });
+    window.addEventListener('mouseup', function (ev) {
+      if (!panning) return;
+      panning = null;
+      cv.classList.remove('st-panning');
     });
 
     $('stCols').addEventListener('change', function () {
@@ -178,6 +198,7 @@
       renderProps(); renderTabs();
     });
     window.addEventListener('castboard:fonts', function () { if (openFlag) { renderSim(); renderProps(); } });
+    window.addEventListener('resize', function () { if (openFlag) centerStage(); });
     setInterval(function () { if (openFlag && simRt) simRt.tick(); }, 1000);
   }
 
@@ -439,15 +460,14 @@
     return e;
   }
 
-  /* ---------- 缩放 ---------- */
+  /* ---------- 缩放 / 平移（pan-zoom 模型，锚点精确） ---------- */
+  var pan = { x: 0, y: 0 }, panning = null;
+
   function applyZoom() {
+    // 舞台整体：先平移再缩放；transform-origin 固定 0 0
     if (wrapEl) {
-      wrapEl.style.transform = 'scale(' + zoom.toFixed(5) + ')';
+      wrapEl.style.transform = 'translate(' + pan.x + 'px,' + pan.y + 'px) scale(' + zoom.toFixed(5) + ')';
       wrapEl.style.transformOrigin = '0 0';
-    }
-    var cv = $('stCanvas'); if (cv) {
-      cv.style.width = Math.round(rt.STAGE_W * zoom) + 'px';
-      cv.style.height = Math.round(rt.STAGE_H * zoom) + 'px';
     }
     var range = $('stZoomRange'); if (range) range.value = String(Math.round(zoom * 100));
     var val = $('stZoomVal'); if (val) val.textContent = Math.round(zoom * 100) + '%';
@@ -455,31 +475,43 @@
   function setZoom(z, cx, cy) {
     var old = zoom;
     zoom = clamp(z, ZOOM_MIN, ZOOM_MAX);
-    if (zoom === old) return;
-    // 缩放锚点：保持画布内容点 (cx, cy) 相对画布位置不变（画布居中，直接改尺寸即可）
-    var center = root.querySelector('.st-center');
-    if (cx != null && cy != null && center) {
-      var rect = $('stCanvas').getBoundingClientRect();
-      var px = (cx - rect.left) / rect.width;   // 鼠标在画布中的比例位置
-      var py = (cy - rect.top) / rect.height;
-      applyZoom();
-      // 画布尺寸变化后，把鼠标下的点滚回鼠标下
-      var nrect = $('stCanvas').getBoundingClientRect();
-      var wantX = cx - px * nrect.width;
-      var wantY = cy - py * nrect.height;
-      center.scrollLeft += (wantX - nrect.left);
-      center.scrollTop += (wantY - nrect.top);
-    } else {
-      applyZoom();
+    if (zoom === old) { applyZoom(); return; }
+    // 锚点：保持鼠标下的舞台点不动。pan 定义在 st-center 内容坐标，
+    // 因此把屏幕坐标 (cx,cy) 减去 st-center 的屏幕偏移，转成内容坐标。
+    if (cx != null && cy != null) {
+      var center = root.querySelector('.st-center');
+      var ox = 0, oy = 0;
+      if (center) { var cr = center.getBoundingClientRect(); ox = cr.left; oy = cr.top; }
+      var px = cx - ox, py = cy - oy;                          // 内容坐标
+      var sx = (px - pan.x) / old, sy = (py - pan.y) / old;    // 鼠标下的舞台点
+      pan.x = px - sx * zoom;                                   // 缩放后仍在该内容点
+      pan.y = py - sy * zoom;
     }
+    applyZoom();
   }
   function zoomAt(cx, cy, factor) { setZoom(zoom * factor, cx, cy); }
   function zoomBy(factor) {
-    // 以画布可视中心为锚点
-    var center = root.querySelector('.st-center'); if (!center) { setZoom(zoom * factor, null, null); return; }
+    var center = root.querySelector('.st-center');
+    if (!center) { setZoom(zoom * factor, null, null); return; }
+    // 以视口中心为锚点：传内容坐标（screen - center偏移）
     var r = center.getBoundingClientRect();
-    var mx = r.left + r.width / 2, my = r.top + r.height / 2;
-    setZoom(zoom * factor, mx, my);
+    setZoom(zoom * factor, r.left + r.width / 2, r.top + r.height / 2);
+  }
+  // 让舞台在 st-center 视口内居中（pan 相对 st-center 内容原点，不含屏幕偏移）
+  function centerStage() {
+    var center = root && root.querySelector('.st-center');
+    if (!center) return;
+    pan.x = center.clientWidth / 2 - (rt.STAGE_W * zoom) / 2;
+    pan.y = center.clientHeight / 2 - (rt.STAGE_H * zoom) / 2;
+    applyZoom();
+  }
+  // 首次打开时，自动缩放让整块舞台适配可视区（能看到全貌）
+  function fitStage() {
+    var center = root && root.querySelector('.st-center');
+    if (!center) return;
+    var s = Math.min(center.clientWidth / rt.STAGE_W, center.clientHeight / rt.STAGE_H);
+    zoom = clamp(s, ZOOM_MIN, ZOOM_MAX);
+    centerStage();
   }
 
   /* ---------- 模拟层 ---------- */
@@ -494,6 +526,7 @@
     var cv = $('stCanvas'); if (!cv || !uiEl) return;
     uiEl.style.setProperty('--st-cols', cols());
     uiEl.style.setProperty('--st-rows', rows());
+    uiEl.style.setProperty('--st-gap', gap());
     uiEl.textContent = '';
     var state = simRt ? simRt.state() : null;
     var els = state && state.elements.length ? state.elements : (model.elements || []);
@@ -731,6 +764,8 @@
     $('stGuideText').textContent = isEn() ? GUIDE_EN : GUIDE_ZH;
     root.classList.add('on'); openFlag = true;
     renderTabs(); render();
+    // 等布局完成后再 fit + 居中（st-center 的 flex 尺寸此时才可用）
+    requestAnimationFrame(function () { fitStage(); });
   }
   function close() {
     if (!openFlag) return;

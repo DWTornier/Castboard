@@ -316,9 +316,16 @@
     return null;
   }
 
+  // 旧控件类型 → 新控件类型（兼容历史保存的布局，避免全屏只剩一两个控件）
+  var LEGACY = {
+    date: 'calendar', map: 'commute', radar: 'toggles', text: 'tasks', spacer: 'photos'
+  };
+  function migrate(type) { return get(type) ? type : (LEGACY[type] || type); }
+
   window.CastboardWidgets = {
     list: WIDGETS,
     get: get,
+    migrate: migrate,
     density: density,
     create: function (elData, ctx) {
       var w = get(elData.type);
