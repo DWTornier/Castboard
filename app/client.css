@@ -679,34 +679,103 @@ input[type=checkbox] { accent-color: var(--md-accent-color); }
 .st-switch:hover .st-switch-track { box-shadow: 0 0 0 4px rgba(var(--md-accent-color-rgb), .08); }
 .st-switch-label { font-size: 12px; font-weight: 600; color: var(--cb-label); }
 
-/* ---------------- 控件库渲染（镜子） ----------------
-   字号一律用 cqw/cqh（相对 1080×1920 舞台容器），这样同一个控件在
-   全屏镜子与编辑器模拟层里的字大小完全一致——编辑器只是把整块舞台缩小。 */
-.wgt { width: 100%; height: 100%; overflow: hidden; }
-.wgt-clock { display: flex; align-items: center; justify-content: center; }
-.wgt-clock .t { font-weight: 700; letter-spacing: -.04em; line-height: .9; display: flex; align-items: baseline; }
-.wgt-clock .h, .wgt-clock .m { font-size: clamp(40px, 7.2cqw, 150px); }
-.wgt-clock .c { font-size: clamp(30px, 5cqw, 110px); opacity: .5; margin: 0 .05em; }
-.wgt-clock .s { font-size: clamp(14px, 2cqw, 36px); margin-left: .15em; color: var(--md-on-surface-variant); transition: opacity .2s; }
-.wgt-date { display: flex; flex-direction: column; justify-content: center; }
-.wgt-date .d1 { font-size: clamp(16px, 2.4cqw, 30px); font-weight: 600; }
-.wgt-date .d2 { font-size: clamp(11px, 1.6cqw, 18px); color: var(--md-on-surface-variant); margin-top: 4px; }
-.wgt-weather { display: flex; flex-direction: column; justify-content: center; padding: 8px 4px; }
-.wgt-weather .city { font-size: clamp(11px, 1.5cqw, 18px); color: var(--md-on-surface-variant); }
-.wgt-weather .temp { font-size: clamp(36px, 6cqw, 120px); font-weight: 700; letter-spacing: -.04em; line-height: .95; }
-.wgt-weather .desc { font-size: clamp(12px, 2cqw, 22px); color: var(--md-on-surface-variant); }
-.wgt-map { position: relative; }
-.wgt-map svg { position: absolute; inset: 0; width: 100%; height: 100%; }
-.wgt-map .route { fill: none; stroke: var(--md-primary); stroke-width: 2.2; stroke-linecap: round; }
-.wgt-map .a, .wgt-map .b { fill: var(--md-primary); }
-.wgt-map .m-head { position: absolute; left: 12px; top: 10px; font-size: clamp(12px, 2cqw, 22px); font-weight: 600; }
-.wgt-map .arr { opacity: .5; margin: 0 .4em; }
-.wgt-map .m-meta { position: absolute; left: 12px; bottom: 10px; display: flex; gap: 14px; font-size: clamp(11px, 1.8cqw, 18px); color: var(--md-on-surface-variant); }
-.wgt-text { display: flex; align-items: center; padding: 4px 6px; font-size: clamp(14px, 2.4cqw, 30px); }
-.wgt-radar { display: flex; align-items: center; gap: 10px; }
-.wgt-radar .dot { width: 14px; height: 14px; border-radius: 50%; background: var(--md-outline); transition: background .3s; }
-.wgt-radar .dot.on { background: #7ee2a0; box-shadow: 0 0 10px #7ee2a0; }
-.wgt-radar .lbl { font-size: clamp(12px, 2cqw, 24px); font-weight: 600; }
-.wgt-spacer { border: 1px dashed var(--md-outline-variant); border-radius: var(--md-shape-md); }
+.st-color-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.st-color-row input[type=color] { width: 34px; height: 34px; padding: 0; border: 0; border-radius: 100px; background: none; cursor: pointer; }
+.st-swatch { width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--md-outline); padding: 0; cursor: pointer; flex: none; }
+.st-swatch.on { border-color: var(--md-accent-color); box-shadow: 0 0 0 2px rgba(var(--md-accent-color-rgb), .35); }
+.st-swatch.none { background: repeating-conic-gradient(#888 0 25%, #ccc 0 50%) 0 0/8px 8px; }
+
+/* ============================================================
+   控件库渲染（Material You · 照搬 Android AppWidget 模型）
+   每个控件是一张卡片：圆角、内边距、动态取色，按尺寸三档响应式。
+   字号用 cqw/cqh（相对 1080×1920 舞台容器），全屏与编辑器一致。
+   ============================================================ */
+.wgt {
+  width: 100%; height: 100%; overflow: hidden; box-sizing: border-box;
+  display: flex; flex-direction: column;
+  background: var(--md-surface-container, rgba(255,255,255,.06));
+  border-radius: clamp(14px, 2.6cqw, 28px);
+  padding: clamp(10px, 2cqw, 20px);
+  color: var(--md-on-surface, #fff);
+}
+
+/* ---- 时钟 ---- */
+.wgt-clock { align-items: center; justify-content: center; gap: 0; }
+.wgt-clock .t { font-weight: 700; letter-spacing: -.04em; line-height: .95; display: flex; align-items: baseline; }
+.wgt-clock .h, .wgt-clock .m { font-size: clamp(36px, 7.2cqw, 150px); }
+.wgt-clock .c { font-size: clamp(26px, 5cqw, 110px); opacity: .45; margin: 0 .04em; }
+.wgt-clock .s { font-size: clamp(13px, 2cqw, 36px); margin-left: .14em; color: var(--md-on-surface-variant); transition: opacity .2s; }
+.wgt-clock .d { margin-top: 2px; font-size: clamp(11px, 1.9cqw, 22px); color: var(--md-on-surface-variant); }
+
+/* ---- 日历 ---- */
+.wgt-cal { flex-direction: row; gap: clamp(8px, 1.6cqw, 18px); }
+.wgt-cal .big { display: flex; flex-direction: column; align-items: center; justify-content: center; flex: 1; }
+.wgt-cal .big .n { font-size: clamp(40px, 8cqw, 120px); font-weight: 700; line-height: 1; }
+.wgt-cal .big .lbl { font-size: clamp(10px, 1.6cqw, 18px); color: var(--md-on-surface-variant); }
+.wgt-cal .list { flex: 1.6; display: flex; flex-direction: column; justify-content: center; gap: 6px; overflow: hidden; }
+.wgt-cal .ev { display: flex; gap: 8px; font-size: clamp(10px, 1.7cqw, 18px); }
+.wgt-cal .ev .tm { color: var(--md-primary, #d0bcff); font-weight: 600; white-space: nowrap; }
+.wgt-cal .ev .tx { color: var(--md-on-surface-variant); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ---- 天气 ---- */
+.wgt-weather { flex-direction: row; align-items: center; gap: clamp(10px, 2cqw, 22px); }
+.wgt-weather .ic { font-size: clamp(28px, 5.4cqw, 72px); }
+.wgt-weather .main { flex: 1; display: flex; flex-direction: column; }
+.wgt-weather .city { font-size: clamp(11px, 1.7cqw, 20px); color: var(--md-on-surface-variant); }
+.wgt-weather .temp { font-size: clamp(32px, 6.4cqw, 110px); font-weight: 700; letter-spacing: -.03em; line-height: .98; }
+.wgt-weather .desc { font-size: clamp(11px, 2cqw, 24px); color: var(--md-on-surface-variant); }
+.wgt-weather .detail { font-size: clamp(10px, 1.6cqw, 18px); color: var(--md-on-surface-variant); }
+
+/* ---- 健康（环形进度） ---- */
+.wgt-health { align-items: center; justify-content: center; position: relative; }
+.wgt-health .ring { position: absolute; inset: 0; width: 100%; height: 100%; }
+.wgt-health .ring circle { fill: none; stroke-width: 8; }
+.wgt-health .ring .bg { stroke: var(--md-outline-variant, rgba(255,255,255,.12)); }
+.wgt-health .ring .fg { stroke: var(--md-primary, #d0bcff); stroke-linecap: round; transform: rotate(-90deg); transform-origin: 50% 50%; transition: stroke-dashoffset .6s ease; }
+.wgt-health .mid { position: relative; display: flex; align-items: baseline; gap: 3px; }
+.wgt-health .mid .val { font-size: clamp(20px, 3.8cqw, 42px); font-weight: 700; }
+.wgt-health .mid .unit { font-size: clamp(10px, 1.7cqw, 18px); color: var(--md-on-surface-variant); }
+.wgt-health .cap { position: relative; font-size: clamp(9px, 1.5cqw, 16px); color: var(--md-on-surface-variant); margin-top: 2px; }
+
+/* ---- 媒体播放器 ---- */
+.wgt-media { flex-direction: row; align-items: center; gap: clamp(8px, 1.8cqw, 18px); }
+.wgt-media .art { width: clamp(32px, 6cqw, 60px); height: clamp(32px, 6cqw, 60px); border-radius: clamp(8px, 1.6cqw, 16px); background: linear-gradient(135deg, var(--md-primary,#d0bcff), var(--md-tertiary,#ffb4ab)); flex: none; }
+.wgt-media .art.spin { animation: m3spin 4s linear infinite; }
+@keyframes m3spin { to { transform: rotate(360deg); } }
+.wgt-media .txt { flex: 1; min-width: 0; }
+.wgt-media .t1 { font-size: clamp(12px, 2.2cqw, 22px); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wgt-media .t2 { font-size: clamp(10px, 1.7cqw, 17px); color: var(--md-on-surface-variant); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wgt-media .ctrl { display: flex; gap: 4px; flex: none; }
+.wgt-media .b { width: clamp(22px, 3.6cqw, 36px); height: clamp(22px, 3.6cqw, 36px); border-radius: 50%; font-size: clamp(10px, 1.8cqw, 18px); background: var(--md-primary-container, rgba(255,255,255,.14)); color: var(--md-on-primary-container, #fff); display: flex; align-items: center; justify-content: center; }
+
+/* ---- 快捷开关 ---- */
+.wgt-toggles { justify-content: center; gap: clamp(6px, 1.4cqw, 14px); }
+.wgt-toggles .row { display: flex; gap: clamp(6px, 1.4cqw, 14px); flex: 1; }
+.wgt-toggles .tg { flex: 1; border-radius: clamp(10px, 2cqw, 20px); background: var(--md-surface-container-high, rgba(255,255,255,.08)); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 6px; color: var(--md-on-surface-variant); }
+.wgt-toggles .tg .ic { font-size: clamp(16px, 3cqw, 34px); }
+.wgt-toggles .tg .lb { font-size: clamp(9px, 1.6cqw, 16px); }
+.wgt-toggles .tg.on { background: var(--md-primary-container, #d0bcff); color: var(--md-on-primary-container, #21005d); }
+
+/* ---- 待办清单 ---- */
+.wgt-tasks { gap: 6px; }
+.wgt-tasks .head { font-size: clamp(11px, 2cqw, 20px); font-weight: 600; }
+.wgt-tasks .list { display: flex; flex-direction: column; gap: 4px; overflow: hidden; }
+.wgt-tasks .item { display: flex; align-items: center; gap: 8px; font-size: clamp(10px, 1.8cqw, 18px); }
+.wgt-tasks .chk { width: clamp(14px, 2.4cqw, 22px); height: clamp(14px, 2.4cqw, 22px); border-radius: 50%; border: 2px solid var(--md-outline); display: flex; align-items: center; justify-content: center; flex: none; font-size: .8em; color: var(--md-on-primary, #fff); }
+.wgt-tasks .item.done .chk { background: var(--md-primary, #d0bcff); border-color: var(--md-primary, #d0bcff); }
+.wgt-tasks .item.done .tx { text-decoration: line-through; color: var(--md-on-surface-variant); }
+
+/* ---- 相册 ---- */
+.wgt-photos .grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: clamp(6px, 1.2cqw, 12px); flex: 1; }
+.wgt-photos .ph { border-radius: clamp(8px, 1.6cqw, 16px); min-height: 30px; }
+
+/* ---- 通勤 ---- */
+.wgt-commute { position: relative; padding: 0; }
+.wgt-commute svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.wgt-commute .route { fill: none; stroke: var(--md-primary, #d0bcff); stroke-width: 2.4; stroke-linecap: round; }
+.wgt-commute .a, .wgt-commute .b { fill: var(--md-primary, #d0bcff); }
+.wgt-commute .m-head { position: absolute; left: 14px; top: 12px; font-size: clamp(12px, 2cqw, 22px); font-weight: 600; }
+.wgt-commute .arr { opacity: .5; margin: 0 .4em; }
+.wgt-commute .m-meta { position: absolute; left: 14px; bottom: 12px; display: flex; gap: 14px; font-size: clamp(11px, 1.8cqw, 18px); color: var(--md-on-surface-variant); }
 
 .placeholder { padding: 24px; color: var(--md-on-surface-variant); font-size: 13px; }

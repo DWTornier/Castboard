@@ -27,26 +27,24 @@
       elements: [
         { id: 'clock', type: 'clock', name: '时钟', col: 0, row: 0, colSpan: 6, rowSpan: 3,
           anchor: 'top-left', visible: true, z: 2,
-          font: { family: 'cb:inter', variant: '600' }, props: { twentyFour: true, showSeconds: false } },
-        { id: 'date', type: 'date', name: '日期', col: 0, row: 3, colSpan: 5, rowSpan: 1,
-          anchor: 'top-left', visible: true, z: 2, font: { family: 'cb:noto-sans-sc', variant: '400' } },
-        { id: 'weather', type: 'weather', name: '天气', col: 6, row: 0, colSpan: 6, rowSpan: 4,
-          anchor: 'fill', visible: true, z: 1, font: {}, props: { city: '上海', temp: '14', desc: '晴' } },
-        { id: 'map', type: 'map', name: '通勤地图', col: 0, row: 5, colSpan: 12, rowSpan: 8,
+          font: { family: 'cb:inter', variant: '600' }, props: { twentyFour: true, showSeconds: false, showDate: false } },
+        { id: 'calendar', type: 'calendar', name: '日历', col: 6, row: 0, colSpan: 6, rowSpan: 4,
+          anchor: 'fill', visible: true, z: 1, font: { family: 'cb:noto-sans-sc', variant: '400' },
+          props: { events: '09:00 晨会\n12:30 午餐\n18:30 健身' } },
+        { id: 'weather', type: 'weather', name: '天气', col: 0, row: 3, colSpan: 5, rowSpan: 4,
+          anchor: 'fill', visible: true, z: 1, font: {}, props: { city: '上海', temp: '14', desc: '晴', showDetail: false, humidity: '62' } },
+        { id: 'health', type: 'health', name: '健康', col: 5, row: 3, colSpan: 3, rowSpan: 4,
+          anchor: 'fill', visible: true, z: 1, font: {}, props: { metric: 'steps', value: 8420, goal: 10000 } },
+        { id: 'commute', type: 'commute', name: '通勤', col: 0, row: 7, colSpan: 12, rowSpan: 6,
           anchor: 'fill', visible: true, z: 1, font: {}, props: { from: '家', to: '公司', eta: '28 MIN', distance: '11.4 km' } },
-        { id: 'radar', type: 'radar', name: '雷达存在', col: 0, row: 4, colSpan: 4, rowSpan: 1,
-          anchor: 'top-left', visible: true, z: 2, font: {}, props: { sensor: 'presence' } },
-        { id: 'text', type: 'text', name: '文本', col: 6, row: 4, colSpan: 6, rowSpan: 1,
-          anchor: 'top-left', visible: true, z: 2, font: {}, props: { content: '早上好' } }
+        { id: 'media', type: 'media', name: '音乐', col: 0, row: 13, colSpan: 7, rowSpan: 2,
+          anchor: 'fill', visible: true, z: 1, font: {}, props: { title: '未在播放', artist: '—', playing: false } },
+        { id: 'toggles', type: 'toggles', name: '快捷开关', col: 0, row: 15, colSpan: 6, rowSpan: 4,
+          anchor: 'fill', visible: true, z: 1, font: {}, props: { wifi: true, bluetooth: false, flashlight: false, dnd: false } },
+        { id: 'tasks', type: 'tasks', name: '待办清单', col: 6, row: 13, colSpan: 6, rowSpan: 6,
+          anchor: 'fill', visible: true, z: 1, font: {}, props: { items: '☐ 买牛奶\n☑ 回邮件\n☐ 取快递' } }
       ],
-      rules: [
-        { id: 'away', when: { sensor: 'presence', equals: 'away', forMs: 60000 },
-          set: { clock: { col: 3, row: 0, colSpan: 6, rowSpan: 3, anchor: 'top-center', visible: true } },
-          hideOthers: true },
-        { id: 'home', when: { sensor: 'presence', equals: 'home', forMs: 0 },
-          set: { map: { col: 0, row: 4, colSpan: 12, rowSpan: 15, anchor: 'fill', visible: true } },
-          packOthers: 'top' }
-      ]
+      rules: []
     };
   }
 
@@ -146,7 +144,16 @@
         if (!w) return;
         used[el.id] = true;
         var node = nodes[el.id];
-        if (!node) { node = W.create(el, { now: new Date(), sensors: sensors || {} }); if (node) nodes[el.id] = node; }
+        // props 或类型或尺寸变了就重建（否则 update 只刷新内容，改不了结构）
+        var sig = JSON.stringify([el.type, el.props, el.colSpan, el.rowSpan]);
+        if (node && node.__sig !== sig) {
+          if (node.parentNode) node.parentNode.removeChild(node);
+          delete nodes[el.id]; node = null;
+        }
+        if (!node) {
+          node = W.create(el, { now: new Date(), sensors: sensors || {} });
+          if (node) { node.__sig = sig; nodes[el.id] = node; }
+        }
         if (!node) return;
         if (!node.parentNode) container.appendChild(node);
         var box = boxFor(el, grid);

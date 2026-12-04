@@ -26,10 +26,6 @@
   var activeTabId = null;
 
   var NUM_KEYS = { col: 1, row: 1, colSpan: 1, rowSpan: 1, z: 1, 'font.size': 1, 'props.strength': 0 };
-  var WIDGET_ICONS = {
-    clock: 'schedule', date: 'calendar_month', weather: 'cloud', map: 'route',
-    text: 'text_fields', radar: 'radar', spacer: 'space_dashboard'
-  };
   var GUIDE_ZH = '从控件库点控件加入画布，拖到位置、拉右下角改大小；右侧改属性。改动只保存在本地文件里，点「进入全屏」查看展示效果（Esc 返回）。';
   var GUIDE_EN = 'Click a widget to add it, drag to move, pull the bottom-right corner to resize. Changes live in a local file — hit Enter Fullscreen to preview (Esc to return).';
 
@@ -113,7 +109,7 @@
       b.style.borderColor = w.color;
       var ic = document.createElement('span');
       ic.className = 'material-symbols-rounded st-pal-ic';
-      ic.textContent = WIDGET_ICONS[w.id] || 'widgets';
+      ic.textContent = w.icon || 'widgets';
       b.appendChild(ic);
       b.appendChild(document.createTextNode(' ' + w.name));
       b.setAttribute('draggable', 'true');
@@ -433,10 +429,13 @@
   }
   function makeElement(type) {
     var w = W.get(type);
-    var e = clone(w.defaults);
+    var e = { type: type, name: w.name, anchor: 'fill', visible: true, z: 1, font: {}, props: {} };
+    // 默认尺寸 + 默认 props 都来自描述符（AppWidgetProviderInfo 的元数据）
+    e.colSpan = w.defaultSize ? w.defaultSize[0] : 4;
+    e.rowSpan = w.defaultSize ? w.defaultSize[1] : 3;
+    e.col = 0; e.row = 0;
+    (w.props || []).forEach(function (p) { if (p.default !== undefined) e.props[p.key] = p.default; });
     e.id = type + '-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 4);
-    e.type = type; e.name = w.name;
-    e.col = 0; e.row = 0; e.anchor = e.anchor || 'fill'; e.visible = e.visible !== false; e.z = 1;
     return e;
   }
 
@@ -510,8 +509,8 @@
       b.appendChild(node('span', { class: 'lbl', text: (e.name || e.id) }));
       var handle = node('div', { class: 'st-handle' });
       b.appendChild(handle);
-      b.addEventListener('pointerdown', function (ev) { selected = e.id; renderCanvas(); startDrag(ev, e, 'move', b); });
-      handle.addEventListener('pointerdown', function (ev) { ev.stopPropagation(); selected = e.id; renderCanvas(); startDrag(ev, e, 'resize', b); });
+      b.addEventListener('pointerdown', function (ev) { selected = e.id; renderCanvas(); renderProps(); startDrag(ev, e, 'move', b); });
+      handle.addEventListener('pointerdown', function (ev) { ev.stopPropagation(); selected = e.id; renderCanvas(); renderProps(); startDrag(ev, e, 'resize', b); });
       uiEl.appendChild(b);
     });
   }
@@ -583,6 +582,36 @@
     wrap.appendChild(sel);
     return wrap;
   }
+  function propColor(label, key, value) {
+    var wrap = node('div', { class: 'st-prop' });
+    wrap.appendChild(node('label', { text: label }));
+    var preset = ['', '#6750a4', '#ff5a1f', '#d0bcff', '#9ee6b0', '#a8c7fa', '#ffb4ab', '#c9a6ff', '#ffd7a8'];
+    var row = node('div', { class: 'st-color-row' });
+    var inp = node('input', { type: 'color', value: value || '#6750a4' });
+    inp.addEventListener('input', function () { updateProp(key, this.value); });
+    row.appendChild(inp);
+    preset.forEach(function (c) {
+      var sw = node('button', { class: 'st-swatch' + (value === c ? ' on' : '') });
+      sw.style.background = c || 'transparent';
+      if (!c) sw.classList.add('none');
+      sw.addEventListener('click', function () { updateProp(key, c); });
+      row.appendChild(sw);
+    });
+    wrap.appendChild(row);
+    return wrap;
+  }
+  function propRange(label, key, value, min, max, step) {
+    var wrap = node('div', { class: 'st-prop' });
+    var val = num(value, min || 0);
+    wrap.appendChild(node('label', { text: label + '：' + val }));
+    var inp = node('input', { type: 'range', min: String(min || 0), max: String(max || 100), step: String(step || 1), value: String(val) });
+    inp.addEventListener('input', function () {
+      updateProp(key, num(this.value, 0));
+      var l = wrap.querySelector('label'); if (l) l.textContent = label + '：' + this.value;
+    });
+    wrap.appendChild(inp);
+    return wrap;
+  }
   function propFont(f) {
     var famId = String(f.family || '');
     var def = F ? F.family(famId) : null;
@@ -605,6 +634,12 @@
     if (!def) variantBox.querySelector('select').disabled = true;
     return [fam, variantBox];
   }
+  function propSchemaType(e, pkey) {
+    var w = W.get(e.type);
+    if (!w || !w.props) return null;
+    for (var i = 0; i < w.props.length; i++) if (w.props[i].key === pkey) return w.props[i];
+    return null;
+  }
   function updateProp(key, raw) {
     var e = find(selected); if (!e) return;
     var v = NUM_KEYS[key] ? num(raw, 0) : raw;
@@ -619,7 +654,15 @@
       }
       if (key === 'font.variant') { e.font.weight = ''; e.font.style = ''; }
     }
-    else if (key.indexOf('props.') === 0) { e.props = e.props || {}; e.props[key.slice(6)] = v; }
+    else if (key.indexOf('props.') === 0) {
+      e.props = e.props || {};
+      var pk = key.slice(6);
+      var schema = propSchemaType(e, pk);
+      // 按 schema 声明类型做归一化：bool → boolean，number/range → number
+      if (schema && schema.type === 'bool') v = !!raw;
+      else if (schema && (schema.type === 'number' || schema.type === 'range')) v = num(raw, 0);
+      e.props[pk] = v;
+    }
     else e[key] = v;
     clampAll(); renderSim(); renderCanvas(); renderProps(); markDirty();
   }
@@ -644,10 +687,19 @@
     box.appendChild(propInput('字号 px（0=默认）', 'font.size', f.size || 0, 'number'));
     box.appendChild(propInput('颜色', 'font.color', f.color || ''));
 
+    box.appendChild(node('div', { class: 'muted', text: '参数（' + (w ? w.name : e.type) + '）' }));
     (w && w.props || []).forEach(function (p) {
       var val = (e.props || {})[p.key];
+      if (val === undefined) val = p.default;
       if (p.type === 'bool') box.appendChild(propBool(p.label, 'props.' + p.key, val));
       else if (p.type === 'multiline') box.appendChild(propInput(p.label, 'props.' + p.key, val || '', 'textarea'));
+      else if (p.type === 'number') box.appendChild(propInput(p.label, 'props.' + p.key, val == null ? '' : val, 'number'));
+      else if (p.type === 'select') {
+        var opts = (p.options || []).map(function (o) { return { value: o.v, label: o.l }; });
+        box.appendChild(propSelect(p.label, 'props.' + p.key, opts, val));
+      }
+      else if (p.type === 'color') box.appendChild(propColor(p.label, 'props.' + p.key, val));
+      else if (p.type === 'range') box.appendChild(propRange(p.label, 'props.' + p.key, val, p.min, p.max, p.step));
       else box.appendChild(propInput(p.label, 'props.' + p.key, val || '', 'text'));
     });
 
