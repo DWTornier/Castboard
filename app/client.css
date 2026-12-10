@@ -574,6 +574,17 @@ input[type=checkbox] { accent-color: var(--md-accent-color); }
   font-size: 12px; line-height: 1.5; color: var(--cb-label);
 }
 .st-guide .material-symbols-rounded { font-size: 18px; color: var(--md-accent-color); flex: none; }
+/* 规则提示条：只有当前传感器让某条规则生效（或正在预览）时出现 */
+.st-rulebar {
+  display: none; align-items: center; gap: 8px; flex: none;
+  margin: 0 20px 4px; padding: 6px 14px; border-radius: 12px;
+  background: rgba(255, 180, 120, .10); color: #ffcf9e; font-size: 12px;
+}
+.st-rulebar.on { display: flex; }
+.st-rulebar .material-symbols-rounded { font-size: 18px; }
+.st-rulebar .sp { flex: 1; }
+.st-rule-toggle { display: flex; align-items: center; gap: 6px; cursor: pointer; white-space: nowrap; }
+.st-ui.st-preview-rules .st-el { cursor: default; border-style: dashed; }
 .st-main { flex: 1; display: flex; min-height: 0; }
 .st-side { width: 150px; flex: none; padding: 4px 12px 14px 20px; overflow-y: auto; }
 .st-side.right { width: 220px; padding: 4px 20px 14px 14px; }
@@ -591,13 +602,13 @@ input[type=checkbox] { accent-color: var(--md-accent-color); }
 
 /* 画布区：舞台固定尺寸，缩放由用户控制（pan-zoom） */
 .st-center { flex: 1; min-width: 0; min-height: 0; position: relative; overflow: hidden; }
+/* 视口：铺满画布区，透明；真正的舞台（1080×1920）在 .st-stage-wrap 里被平移/缩放 */
 .st-canvas {
-  position: absolute; left: 0; top: 0;
-  width: 1080px; height: 1920px;
-  background: #000; border-radius: 16px; box-shadow: var(--md-card-shadow);
-  touch-action: none; overflow: hidden;
+  position: absolute; inset: 0;
+  background: transparent;
+  touch-action: none; overflow: hidden; user-select: none;
 }
-.st-canvas.st-panning { cursor: grabbing; }
+.st-canvas.st-panning, .st-canvas.st-panning * { cursor: grabbing !important; }
 /* 两层画布：模拟层（整块舞台缩放）+ UI 层（边界/拖拽），共用同一 transform */
 .st-stage-wrap {
   position: absolute; left: 0; top: 0; width: 1080px; height: 1920px;
@@ -606,17 +617,18 @@ input[type=checkbox] { accent-color: var(--md-accent-color); }
 .st-sim {
   position: absolute; inset: 0; overflow: hidden; background: #000;
   container-type: size; /* 让控件的 cqw/cqh 相对 1080×1920 舞台 */
+  outline: 2px solid rgba(208,188,255,.28);
+  box-shadow: 0 0 0 1px rgba(0,0,0,.6), 0 20px 60px rgba(0,0,0,.5);
 }
 .st-sim .wgt { pointer-events: none; }
 .st-ui { position: absolute; inset: 0; z-index: 5; pointer-events: auto; }
 /* 网格点阵：和 boxFor 同一几何 —— 格间距 = (1080 - 2*gap)/cols，起始偏移 gap+gap/2，
    让点落在每个格子的角点上，控件边界卡在点上（仅编辑器出现，不进全屏） */
+/* 点阵：每个点落在网格线交点上（JS 按 boxFor 几何写入 background-size/position），
+   控件四角正好卡在点上；只在编辑器 UI 层出现，不进全屏 */
 .st-ui {
-  --st-gap: 8;
-  /* 点阵：3px 圆点，落在每个格子的角点（boxFor 几何），缩放后仍清晰可见 */
-  background-image: radial-gradient(circle, rgba(208,188,255,.65) 3px, transparent 3.5px);
-  background-size: calc((1080px - 2 * var(--st-gap,8) * 1px) / var(--st-cols,12)) calc((1920px - 2 * var(--st-gap,8) * 1px) / var(--st-rows,20));
-  background-position: calc(var(--st-gap,8) * 1px + var(--st-gap,8) * 0.5px) calc(var(--st-gap,8) * 1px + var(--st-gap,8) * 0.5px);
+  background-image: radial-gradient(circle, rgba(208,188,255,.7) 3px, transparent 3.6px);
+  background-repeat: repeat;
 }
 
 /* 底部缩放条 */
@@ -703,6 +715,50 @@ input[type=checkbox] { accent-color: var(--md-accent-color); }
   padding: clamp(10px, 2cqw, 20px);
   color: var(--md-on-surface, #fff);
 }
+
+/* ============================================================
+   AOSP 原生 widget（DeskClock）。单位换算：舞台 1080px ≈ 411dp → 1dp ≈ 2.625px。
+   原生 widget 没有卡片底，文字直接带阴影浮在壁纸上：
+     widget_shadow_color #67000000、shadowRadius 2.75、shadowDy 2.0
+   每个原生 widget 自己是 size 容器，字号用 cqw/cqh 相对 widget 自身自适应，
+   与 DigitalAppWidgetProvider「字号撑满宽度、上限 88dp」的行为一致。
+   ============================================================ */
+.wgt.wgt-native {
+  background: transparent; border-radius: 0; padding: 0;
+  container-type: size; color: #fff;
+  font-family: "Castboard Roboto", "Roboto", "Noto Sans SC", sans-serif;
+  text-shadow: 0 2px 2.75px rgba(0, 0, 0, .404);
+}
+/* digital_widget.xml：vertical, gravity=top|center_horizontal */
+.wgt-aosp-digital { align-items: center; justify-content: flex-start; text-align: center; }
+.wgt-aosp-digital .clk {                       /* style=widget_big_thin → sans-serif-thin */
+  font-weight: 100; line-height: 1; letter-spacing: -.01em; white-space: nowrap;
+  font-size: min(231px, 36cqw, 62cqh);         /* widget_max_clock_font_size = 88dp ≈ 231px */
+  font-feature-settings: "tnum";
+}
+.wgt-aosp-digital .row {                        /* style=widget_label：16sp ≈ 42px，全大写 */
+  display: flex; align-items: center; gap: .35em; white-space: nowrap;
+  font-size: min(42px, 7cqw, 14cqh); text-transform: uppercase; margin-top: .15em;
+}
+.wgt-aosp-digital .alarm-ic {
+  width: .9em; height: .9em; border: .1em solid currentColor; border-radius: 50%; box-sizing: border-box;
+  box-shadow: 0 2px 2.75px rgba(0,0,0,.404);
+}
+.wgt-aosp-digital .cities { margin-top: min(52px, 4cqh); display: flex; flex-direction: column; gap: .2em;
+  font-size: min(42px, 6cqw, 10cqh); }   /* world_city_list：marginTop 20dp */
+.wgt-aosp-digital .city { display: flex; justify-content: space-between; gap: 1em; min-width: 60cqw; }
+.wgt-aosp-digital .city .cn { color: rgba(255,255,255,.63); }  /* white_63p */
+.wgt-aosp-digital .city .ct { font-weight: 300; font-feature-settings: "tnum"; }
+/* analog_appwidget.xml：<AnalogClock> match_parent，表盘等比居中 */
+.wgt-aosp-analog { align-items: center; justify-content: center; }
+.wgt-aosp-analog svg { width: 100%; height: 100%; filter: drop-shadow(0 2px 2.75px rgba(0,0,0,.404)); }
+.wgt-aosp-analog .dial { fill: rgba(255,255,255,.08); stroke: rgba(255,255,255,.7); stroke-width: 1.2; }
+.wgt-aosp-analog .tk { stroke: rgba(255,255,255,.7); stroke-width: 1.2; stroke-linecap: round; }
+.wgt-aosp-analog .tk-major { stroke: #fff; stroke-width: 2.2; }
+.wgt-aosp-analog .hh { stroke: #fff; stroke-width: 4; stroke-linecap: round; }
+.wgt-aosp-analog .mh { stroke: #fff; stroke-width: 2.6; stroke-linecap: round; }
+.wgt-aosp-analog .sh { stroke: var(--md-primary, #d0bcff); stroke-width: 1; stroke-linecap: round; }
+.wgt-aosp-analog .hub { fill: #fff; }
 
 /* ---- 时钟 ---- */
 .wgt-clock { align-items: center; justify-content: center; gap: 0; }

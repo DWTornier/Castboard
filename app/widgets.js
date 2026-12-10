@@ -47,7 +47,100 @@
     return 'expanded';
   }
 
+  /* AOSP DeskClock 原生 widget 的尺寸单位：舞台 1080px ≈ Pixel 411dp → 1dp ≈ 2.625px（见 client.css） */
+  var WD = ['日', '一', '二', '三', '四', '五', '六'];
+  function hm(now, h24) {
+    var h = now.getHours(), m = now.getMinutes();
+    if (!h24) { h = h % 12; if (h === 0) h = 12; return h + ':' + pad(m); }
+    return pad(h) + ':' + pad(m);
+  }
+
   var WIDGETS = [
+    /* ------------- AOSP 原生：数字时钟（DeskClock res/layout/digital_widget.xml） -------------
+       LinearLayout(vertical, top|center_horizontal)
+         TextClock#clock   style=widget_big_thin（sans-serif-thin，白，阴影 #67000000 r2.75 dy2），
+                           字号自适应撑满宽度，上限 widget_max_clock_font_size=88dp
+         LinearLayout
+           TextClock#date  style=widget_label（16sp，全大写）  + 闹钟图标 + TextView#nextAlarm
+         ListView#world_city_list（世界时钟，marginTop 20dp）                                   */
+    {
+      id: 'aosp-digital', name: '数字时钟（原生）', category: 'native', icon: 'nest_clock_farsight_digital', tint: '#ffffff',
+      minSize: [3, 2], maxSize: [12, 6], defaultSize: [8, 3],
+      props: [
+        { key: 'twentyFour', label: '24 小时制', type: 'bool', default: true },
+        { key: 'nextAlarm', label: '下一个闹钟（留空不显示）', type: 'text', default: '' },
+        { key: 'cities', label: '世界时钟（每行：城市名,时区偏移小时）', type: 'multiline', default: '' }
+      ],
+      render: function (d) {
+        return el('div', { class: 'wgt wgt-native wgt-aosp-digital', html:
+          '<div class="clk">00:00</div>' +
+          '<div class="row"><span class="date">—</span><span class="alarm-ic"></span><span class="alarm"></span></div>' +
+          '<div class="cities"></div>' });
+      },
+      update: function (n, d, ctx) {
+        var now = ctx.now || new Date();
+        set(n, '.clk', hm(now, d.props.twentyFour !== false));
+        set(n, '.date', (now.getMonth() + 1) + '月' + now.getDate() + '日 周' + WD[now.getDay()]);
+        var al = String(d.props.nextAlarm || '');
+        set(n, '.alarm', al);
+        var ic = q(n, '.alarm-ic'); if (ic) ic.style.display = al ? '' : 'none';
+        var box = q(n, '.cities'); if (!box) return;
+        var raw = String(d.props.cities || '');
+        var utc = now.getTime() + now.getTimezoneOffset() * 60000;
+        var rows = raw.split('\n').map(function (s) { return s.trim(); }).filter(Boolean);
+        if (box.__raw !== raw) {
+          box.__raw = raw; box.textContent = '';
+          rows.forEach(function () {
+            box.appendChild(el('div', { class: 'city' }, [el('span', { class: 'cn' }), el('span', { class: 'ct' })]));
+          });
+        }
+        rows.forEach(function (s, i) {
+          var p = s.split(/[,，]/), off = Number(p[1]) || 0;
+          var t = new Date(utc + off * 3600000), row = box.children[i];
+          if (!row) return;
+          row.children[0].textContent = p[0] || '';
+          row.children[1].textContent = hm(t, d.props.twentyFour !== false);
+        });
+      }
+    },
+
+    /* ------------- AOSP 原生：指针时钟（DeskClock res/layout/analog_appwidget.xml） -------------
+       <AnalogClock dial=appwidget_clock_dial hand_hour=… hand_minute=… match_parent/>
+       表盘与指针在 AOSP 里是位图，这里按 AnalogClock.onDraw 的几何重绘为 SVG：
+       时针角度 = (h + m/60)·30°，分针角度 = (m + s/60)·6°，表盘等比居中。                       */
+    {
+      id: 'aosp-analog', name: '指针时钟（原生）', category: 'native', icon: 'schedule', tint: '#ffffff',
+      minSize: [2, 2], maxSize: [8, 8], defaultSize: [4, 4],
+      props: [
+        { key: 'showSeconds', label: '显示秒针', type: 'bool', default: false }
+      ],
+      render: function () {
+        var ticks = '';
+        for (var i = 0; i < 12; i++) {
+          var a = i * 30 * Math.PI / 180, r1 = i % 3 === 0 ? 37 : 40, r2 = 44;
+          ticks += '<line x1="' + (50 + r1 * Math.sin(a)).toFixed(2) + '" y1="' + (50 - r1 * Math.cos(a)).toFixed(2) +
+            '" x2="' + (50 + r2 * Math.sin(a)).toFixed(2) + '" y2="' + (50 - r2 * Math.cos(a)).toFixed(2) +
+            '" class="' + (i % 3 === 0 ? 'tk tk-major' : 'tk') + '"/>';
+        }
+        return el('div', { class: 'wgt wgt-native wgt-aosp-analog', html:
+          '<svg viewBox="0 0 100 100" preserveAspectRatio="xMidYMid meet">' +
+          '<circle class="dial" cx="50" cy="50" r="47"/>' + ticks +
+          '<line class="hh" x1="50" y1="50" x2="50" y2="27"/>' +
+          '<line class="mh" x1="50" y1="50" x2="50" y2="14"/>' +
+          '<line class="sh" x1="50" y1="56" x2="50" y2="12"/>' +
+          '<circle class="hub" cx="50" cy="50" r="2.4"/></svg>' });
+      },
+      update: function (n, d, ctx) {
+        var now = ctx.now || new Date();
+        var h = now.getHours() % 12, m = now.getMinutes(), s = now.getSeconds();
+        var rot = function (sel, deg) { var e = q(n, sel); if (e) e.setAttribute('transform', 'rotate(' + deg.toFixed(2) + ' 50 50)'); };
+        rot('.hh', (h + m / 60) * 30);
+        rot('.mh', (m + s / 60) * 6);
+        rot('.sh', s * 6);
+        var sh = q(n, '.sh'); if (sh) sh.style.display = d.props.showSeconds ? '' : 'none';
+      }
+    },
+
     /* ---------------- 时钟（信息类） ---------------- */
     {
       id: 'clock', name: '时钟', category: 'info', icon: 'schedule', tint: '#d0bcff',

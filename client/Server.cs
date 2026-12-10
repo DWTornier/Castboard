@@ -340,6 +340,8 @@ namespace Castboard.Client
             if (!File.Exists(file)) { res.StatusCode = 404; res.Close(); return; }
             var bytes = File.ReadAllBytes(file);
             res.ContentType = MimeOf(file);
+            // CEF 有持久磁盘缓存（%TEMP%\Castboard\cef-cache）：禁止复用旧脚本/样式，重新编译后立即生效
+            res.Headers["Cache-Control"] = "no-cache, no-store, must-revalidate";
             res.ContentLength64 = bytes.Length;
             res.OutputStream.Write(bytes, 0, bytes.Length);
             res.Close();

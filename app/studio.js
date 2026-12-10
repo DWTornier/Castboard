@@ -17,7 +17,8 @@
   var TS = window.TornierService || { uid: 'v-local' };
   var F = window.CastboardFonts;
   var root = null, model = null, selected = null, openFlag = false, drag = null, onSave = null;
-  var simRt = null, simEl = null, uiEl = null, wrapEl = null;
+  var simRt = null, simEl = null, uiEl = null, wrapEl = null, simOpts = null;
+  var previewRules = false, lastVp = { w: 0, h: 0 };
   var zoom = 0.4, zoomTimer = 0;
   var ZOOM_MIN = 0.08, ZOOM_MAX = 1.5;
 
@@ -80,6 +81,12 @@
         <span class="material-symbols-rounded">touch_app</span>
         <span id="stGuideText">${GUIDE_ZH}</span>
       </div>
+      <div class="st-rulebar" id="stRuleBar">
+        <span class="material-symbols-rounded">rule</span>
+        <span id="stRuleText"></span>
+        <span class="sp"></span>
+        <label class="st-rule-toggle"><input type="checkbox" id="stPreviewRules"> 预览规则效果</label>
+      </div>
       <div class="st-main">
         <div class="st-side">
           <h4>控件库</h4>
@@ -128,7 +135,8 @@
     wrapEl.appendChild(simEl);
     wrapEl.appendChild(uiEl);
     cv.appendChild(wrapEl);
-    simRt = rt.create(simEl, { seedTarget: simEl, skipRules: true });
+    simOpts = { seedTarget: simEl, skipRules: true };
+    simRt = rt.create(simEl, simOpts);
 
     cv.addEventListener('dragover', function (ev) { ev.preventDefault(); ev.dataTransfer.dropEffect = 'copy'; });
     cv.addEventListener('drop', function (ev) {
@@ -149,24 +157,36 @@
       setZoom(num(this.value, 40) / 100, null, null);
     });
 
-    // 右键拖动平移视图；也支持中键
+    // 右键（或中键）拖动平移视图。用 pointer 事件 + 指针捕获：
+    // 控件上的左键 pointerdown 会 preventDefault，若这里用 mousedown 会被吞掉。
     cv.addEventListener('contextmenu', function (ev) { ev.preventDefault(); });
-    cv.addEventListener('mousedown', function (ev) {
+    cv.addEventListener('pointerdown', function (ev) {
       if (ev.button !== 2 && ev.button !== 1) return;
       ev.preventDefault();
-      panning = { sx: ev.clientX, sy: ev.clientY, px: pan.x, py: pan.y };
+      panning = { id: ev.pointerId, sx: ev.clientX, sy: ev.clientY, px: pan.x, py: pan.y };
+      try { cv.setPointerCapture(ev.pointerId); } catch (e) { }
       cv.classList.add('st-panning');
     });
-    window.addEventListener('mousemove', function (ev) {
-      if (!panning) return;
+    cv.addEventListener('pointermove', function (ev) {
+      if (!panning || ev.pointerId !== panning.id) return;
       pan.x = panning.px + (ev.clientX - panning.sx);
       pan.y = panning.py + (ev.clientY - panning.sy);
       applyZoom();
     });
-    window.addEventListener('mouseup', function (ev) {
-      if (!panning) return;
+    function endPan(ev) {
+      if (!panning || (ev && ev.pointerId !== panning.id)) return;
+      try { cv.releasePointerCapture(panning.id); } catch (e) { }
       panning = null;
       cv.classList.remove('st-panning');
+    }
+    cv.addEventListener('pointerup', endPan);
+    cv.addEventListener('pointercancel', endPan);
+    cv.addEventListener('lostpointercapture', endPan);
+    // 预览规则开关：打开时模拟层按当前传感器应用规则（与全屏完全一致），此时禁止拖动
+    $('stPreviewRules').addEventListener('change', function () {
+      previewRules = this.checked;
+      simOpts.skipRules = !previewRules;
+      renderSim(); renderCanvas(); renderRuleBar();
     });
 
     $('stCols').addEventListener('change', function () {
@@ -180,7 +200,7 @@
       catch (e) { $('stErr').textContent = '规则 JSON 解析失败：' + e.message; }
     });
     $('stExample').addEventListener('click', function () {
-      model.rules = clone(rt.defaults().rules);
+      model.rules = (model.rules || []).concat(clone(rt.exampleRules()));
       $('stRules').value = JSON.stringify(model.rules, null, 2);
       $('stErr').textContent = ''; renderSim(); renderCanvas(); markDirty();
     });
@@ -198,8 +218,33 @@
       renderProps(); renderTabs();
     });
     window.addEventListener('castboard:fonts', function () { if (openFlag) { renderSim(); renderProps(); } });
-    window.addEventListener('resize', function () { if (openFlag) centerStage(); });
+    // 视口尺寸变化时：保持视口中心下的舞台点不动（不重置用户的缩放/平移）
+    window.addEventListener('resize', function () {
+      if (!openFlag) return;
+      var v = $('stCanvas'); if (!v) return;
+      var w = v.clientWidth, h = v.clientHeight;
+      if (lastVp.w && lastVp.h) { pan.x += (w - lastVp.w) / 2; pan.y += (h - lastVp.h) / 2; applyZoom(); }
+      lastVp = { w: w, h: h };
+    });
+    // 传感器变化：更新「规则生效」提示；预览规则时同步刷新模拟层
+    window.addEventListener('castboard:change', function () {
+      if (!openFlag) return;
+      if (previewRules) { renderSim(); renderCanvas(); }
+      renderRuleBar();
+    });
     setInterval(function () { if (openFlag && simRt) simRt.tick(); }, 1000);
+  }
+
+  /* 规则提示条：当前传感器下有哪些规则会在全屏里生效 */
+  function renderRuleBar() {
+    var bar = $('stRuleBar'); if (!bar || !model) return;
+    var ev = rt.evaluate(model, store.sensors ? store.sensors() : {}, false);
+    var active = ev.activeRules || [];
+    bar.classList.toggle('on', active.length > 0 || previewRules);
+    $('stRuleText').textContent = active.length
+      ? (isEn() ? 'Active rules in fullscreen: ' : '全屏中正在生效的规则：') + active.join(', ') +
+        (previewRules ? '' : (isEn() ? ' — the fullscreen view differs from this canvas.' : '（全屏会被规则改写，与此画布不同）'))
+      : (isEn() ? 'No rule is active right now.' : '当前没有规则生效。');
   }
 
   /* ---------- 文件：标签页 + 读写 layouts/ ---------- */
@@ -210,8 +255,18 @@
     addTab({ name: '未命名 Layout', fileName: null, model: clone(rt.defaults()) });
     renderTabs(); render();
   }
+  /* 打开任何布局时统一规整：补齐 grid/elements/rules，剔除旧版默认规则，迁移旧控件类型 */
+  function normalize(m) {
+    m = m || {};
+    if (!m.grid) m.grid = { cols: 12, rows: 20, gap: 8 };
+    if (!Array.isArray(m.elements)) m.elements = [];
+    m.rules = rt.cleanRules(m.rules);
+    m.elements.forEach(function (e) { if (W.migrate) e.type = W.migrate(e.type); if (!e.props) e.props = {}; });
+    return m;
+  }
   function addTab(o) {
     var id = 'tab-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    o.model = normalize(o.model);
     tabs.push({ id: id, name: o.name, fileName: o.fileName || null, model: o.model, dirty: false });
     activeTabId = id;
     model = o.model;
@@ -431,18 +486,49 @@
       e.colSpan = clamp(num(e.colSpan, 1), 1, c - e.col); e.rowSpan = clamp(num(e.rowSpan, 1), 1, r - e.row);
     });
   }
+  /* 像桌面放 widget 一样：从左上开始逐格找第一个放得下的空位；放不下再逐步缩小，最后才退回 0,0 */
+  function findFreeSlot(cs, rs) {
+    var C = cols(), R = rows(), occ = [];
+    for (var y = 0; y < R; y++) { occ.push([]); for (var x = 0; x < C; x++) occ[y].push(false); }
+    (model.elements || []).forEach(function (o) {
+      if (o.visible === false) return;
+      for (var y = o.row; y < Math.min(R, o.row + o.rowSpan); y++)
+        for (var x = o.col; x < Math.min(C, o.col + o.colSpan); x++) occ[y][x] = true;
+    });
+    function fits(cx, cy, w, h) {
+      if (cx + w > C || cy + h > R) return false;
+      for (var y = cy; y < cy + h; y++) for (var x = cx; x < cx + w; x++) if (occ[y][x]) return false;
+      return true;
+    }
+    for (var w = cs, h = rs; w >= 1 && h >= 1; w = Math.max(1, w - 1), h = Math.max(1, h - 1)) {
+      for (var y = 0; y < R; y++) for (var x = 0; x < C; x++) if (fits(x, y, w, h)) return { col: x, row: y, colSpan: w, rowSpan: h };
+      if (w === 1 && h === 1) break;
+    }
+    return null;
+  }
   function addWidget(type) {
     var w = W.get(type); if (!w) return;
     var e = makeElement(type);
+    var slot = findFreeSlot(e.colSpan, e.rowSpan);
+    if (slot) { e.col = slot.col; e.row = slot.row; e.colSpan = slot.colSpan; e.rowSpan = slot.rowSpan; }
     model.elements.push(e);
     selected = e.id; clampAll(); render(); markDirty();
   }
+  /* 屏幕坐标 → 舞台坐标（1080×1920），与 pan/zoom 严格互逆 */
+  function toStage(clientX, clientY) {
+    var r = $('stCanvas').getBoundingClientRect();
+    return { x: (clientX - r.left - pan.x) / zoom, y: (clientY - r.top - pan.y) / zoom };
+  }
+  function cellSize() {
+    var g = gap();
+    return { w: (rt.STAGE_W - g * 2) / cols(), h: (rt.STAGE_H - g * 2) / rows(), g: g };
+  }
   function dropWidget(type, clientX, clientY) {
     var cv = $('stCanvas'); if (!cv) return;
-    var rect = cv.getBoundingClientRect();
+    var p = toStage(clientX, clientY), c = cellSize();
     var e = makeElement(type);
-    e.col = clamp(Math.floor((clientX - rect.left) / (rect.width / cols())), 0, cols() - 1);
-    e.row = clamp(Math.floor((clientY - rect.top) / (rect.height / rows())), 0, rows() - 1);
+    e.col = clamp(Math.floor((p.x - c.g) / c.w), 0, cols() - 1);
+    e.row = clamp(Math.floor((p.y - c.g) / c.h), 0, rows() - 1);
     e.colSpan = clamp(e.colSpan, 1, cols() - e.col);
     e.rowSpan = clamp(e.rowSpan, 1, rows() - e.row);
     model.elements.push(e);
@@ -479,9 +565,9 @@
     // 锚点：保持鼠标下的舞台点不动。pan 定义在 st-center 内容坐标，
     // 因此把屏幕坐标 (cx,cy) 减去 st-center 的屏幕偏移，转成内容坐标。
     if (cx != null && cy != null) {
-      var center = root.querySelector('.st-center');
+      var vp = $('stCanvas');
       var ox = 0, oy = 0;
-      if (center) { var cr = center.getBoundingClientRect(); ox = cr.left; oy = cr.top; }
+      if (vp) { var cr = vp.getBoundingClientRect(); ox = cr.left; oy = cr.top; }
       var px = cx - ox, py = cy - oy;                          // 内容坐标
       var sx = (px - pan.x) / old, sy = (py - pan.y) / old;    // 鼠标下的舞台点
       pan.x = px - sx * zoom;                                   // 缩放后仍在该内容点
@@ -499,17 +585,18 @@
   }
   // 让舞台在 st-center 视口内居中（pan 相对 st-center 内容原点，不含屏幕偏移）
   function centerStage() {
-    var center = root && root.querySelector('.st-center');
-    if (!center) return;
-    pan.x = center.clientWidth / 2 - (rt.STAGE_W * zoom) / 2;
-    pan.y = center.clientHeight / 2 - (rt.STAGE_H * zoom) / 2;
+    var v = $('stCanvas');
+    if (!v) return;
+    pan.x = v.clientWidth / 2 - (rt.STAGE_W * zoom) / 2;
+    pan.y = v.clientHeight / 2 - (rt.STAGE_H * zoom) / 2;
+    lastVp = { w: v.clientWidth, h: v.clientHeight };
     applyZoom();
   }
-  // 首次打开时，自动缩放让整块舞台适配可视区（能看到全貌）
+  // 首次打开时，自动缩放让整块舞台适配可视区（四周留 24px），能看到全貌
   function fitStage() {
-    var center = root && root.querySelector('.st-center');
-    if (!center) return;
-    var s = Math.min(center.clientWidth / rt.STAGE_W, center.clientHeight / rt.STAGE_H);
+    var v = $('stCanvas');
+    if (!v || !v.clientWidth || !v.clientHeight) return;
+    var s = Math.min((v.clientWidth - 48) / rt.STAGE_W, (v.clientHeight - 48) / rt.STAGE_H);
     zoom = clamp(s, ZOOM_MIN, ZOOM_MAX);
     centerStage();
   }
@@ -524,9 +611,12 @@
   /* ---------- UI 层：边界 + 拖拽 ---------- */
   function renderCanvas() {
     var cv = $('stCanvas'); if (!cv || !uiEl) return;
-    uiEl.style.setProperty('--st-cols', cols());
-    uiEl.style.setProperty('--st-rows', rows());
-    uiEl.style.setProperty('--st-gap', gap());
+    // 点阵与 boxFor 同一几何：点落在网格线交点 (gap + k·格宽, gap + k·格高)。
+    // radial-gradient 的点画在平铺块中心，所以平铺起点要再往回挪半格。
+    var c = cellSize();
+    uiEl.style.backgroundSize = c.w.toFixed(3) + 'px ' + c.h.toFixed(3) + 'px';
+    uiEl.style.backgroundPosition = (c.g - c.w / 2).toFixed(3) + 'px ' + (c.g - c.h / 2).toFixed(3) + 'px';
+    uiEl.classList.toggle('st-preview-rules', previewRules);
     uiEl.textContent = '';
     var state = simRt ? simRt.state() : null;
     var els = state && state.elements.length ? state.elements : (model.elements || []);
@@ -542,10 +632,20 @@
       b.appendChild(node('span', { class: 'lbl', text: (e.name || e.id) }));
       var handle = node('div', { class: 'st-handle' });
       b.appendChild(handle);
-      b.addEventListener('pointerdown', function (ev) { selected = e.id; renderCanvas(); renderProps(); startDrag(ev, e, 'move', b); });
-      handle.addEventListener('pointerdown', function (ev) { ev.stopPropagation(); selected = e.id; renderCanvas(); renderProps(); startDrag(ev, e, 'resize', b); });
+      // 只有左键选中/拖动控件；右键、中键交给画布做平移（不能在这里 preventDefault）
+      b.addEventListener('pointerdown', function (ev) {
+        if (ev.button !== 0) return;
+        selected = e.id; renderCanvas(); renderProps();
+        if (!previewRules) startDrag(ev, e, 'move', b);
+      });
+      handle.addEventListener('pointerdown', function (ev) {
+        if (ev.button !== 0) return;
+        ev.stopPropagation(); selected = e.id; renderCanvas(); renderProps();
+        if (!previewRules) startDrag(ev, e, 'resize', b);
+      });
       uiEl.appendChild(b);
     });
+    renderRuleBar();
   }
   function startDrag(ev, e, mode, box) {
     ev.preventDefault();
@@ -573,7 +673,7 @@
   function endDrag() {
     if (!drag) return;
     drag.box.classList.remove('snap'); drag = null;
-    renderSim(); renderCanvas(); markDirty();
+    renderSim(); renderCanvas(); renderProps(); markDirty();
   }
 
   /* ---------- 属性面板 ---------- */
@@ -749,15 +849,12 @@
   function render() {
     $('stCols').value = cols(); $('stRows').value = rows();
     $('stRules').value = JSON.stringify(model.rules || [], null, 2);
-    renderSim(); renderCanvas(); renderProps();
+    renderSim(); renderCanvas(); renderProps(); renderRuleBar();
   }
 
   function open(layout, cb) {
     if (!root) build();
     var m = clone(layout && layout.json ? layout.json : rt.defaults());
-    if (!m.grid) m.grid = { cols: 12, rows: 20, gap: 8 };
-    if (!Array.isArray(m.elements)) m.elements = [];
-    if (!Array.isArray(m.rules)) m.rules = [];
     tabs = [];
     addTab({ name: (layout && layout.name) || '未命名 Layout', fileName: null, model: m });
     onSave = cb || null;

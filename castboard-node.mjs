@@ -411,6 +411,7 @@ export function start(opts) {
       const body = fs.readFileSync(file);
       res.writeHead(200, {
         'Content-Type': MIME[path.extname(file).toLowerCase()] || 'application/octet-stream',
+        'Cache-Control': 'no-cache, no-store, must-revalidate',
         'Content-Length': body.length, ...CORS
       });
       res.end(req.method === 'HEAD' ? undefined : body);

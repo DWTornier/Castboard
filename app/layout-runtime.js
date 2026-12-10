@@ -25,9 +25,9 @@
       seed: '#6750a4', accent: '#ff5a1f',
       grid: { cols: 12, rows: 20, gap: 8 },
       elements: [
-        { id: 'clock', type: 'clock', name: '时钟', col: 0, row: 0, colSpan: 6, rowSpan: 3,
-          anchor: 'top-left', visible: true, z: 2,
-          font: { family: 'cb:inter', variant: '600' }, props: { twentyFour: true, showSeconds: false, showDate: false } },
+        { id: 'clock', type: 'aosp-digital', name: '数字时钟（原生）', col: 0, row: 0, colSpan: 6, rowSpan: 3,
+          anchor: 'fill', visible: true, z: 2,
+          font: {}, props: { twentyFour: true, nextAlarm: '07:30', cities: '' } },
         { id: 'calendar', type: 'calendar', name: '日历', col: 6, row: 0, colSpan: 6, rowSpan: 4,
           anchor: 'fill', visible: true, z: 1, font: { family: 'cb:noto-sans-sc', variant: '400' },
           props: { events: '09:00 晨会\n12:30 午餐\n18:30 健身' } },
@@ -37,7 +37,7 @@
           anchor: 'fill', visible: true, z: 1, font: {}, props: { metric: 'steps', value: 8420, goal: 10000 } },
         { id: 'commute', type: 'commute', name: '通勤', col: 0, row: 7, colSpan: 12, rowSpan: 6,
           anchor: 'fill', visible: true, z: 1, font: {}, props: { from: '家', to: '公司', eta: '28 MIN', distance: '11.4 km' } },
-        { id: 'media', type: 'media', name: '音乐', col: 0, row: 13, colSpan: 7, rowSpan: 2,
+        { id: 'media', type: 'media', name: '音乐', col: 0, row: 13, colSpan: 6, rowSpan: 2,
           anchor: 'fill', visible: true, z: 1, font: {}, props: { title: '未在播放', artist: '—', playing: false } },
         { id: 'toggles', type: 'toggles', name: '快捷开关', col: 0, row: 15, colSpan: 6, rowSpan: 4,
           anchor: 'fill', visible: true, z: 1, font: {}, props: { wifi: true, bluetooth: false, flashlight: false, dnd: false } },
@@ -46,6 +46,26 @@
       ],
       rules: []
     };
+  }
+
+  /* 旧版默认模板里的两条规则（有人→地图铺满并把其他控件挤到顶行；无人→只留时钟）。
+     它们曾被写进用户保存的布局，配合雷达持续上报 presence，导致全屏与编辑器完全不同。
+     这里按签名识别并剔除；用户自己写的规则不受影响。 */
+  function isLegacyRule(r) {
+    if (!r || typeof r !== 'object') return false;
+    var set = r.set || {};
+    if (r.id === 'home' && r.packOthers === 'top' && set.map) return true;
+    if (r.id === 'away' && r.hideOthers && set.clock) return true;
+    return false;
+  }
+  function cleanRules(rules) {
+    return (Array.isArray(rules) ? rules : []).filter(function (r) { return !isLegacyRule(r); });
+  }
+  function exampleRules() {
+    return [
+      { id: 'example-away', when: { sensor: 'presence', equals: 'away', forMs: 60000 },
+        set: {}, hideOthers: false }
+    ];
   }
 
   function sensorInfo(sensors, key) {
@@ -60,7 +80,7 @@
     var activeRules = [], pendingMs = Infinity;
     if (skipRules) return { elements: base, activeRules: [], pendingMs: Infinity };
     var now = Date.now() / 1000;
-    (layout.rules || []).forEach(function (r) {
+    cleanRules(layout.rules).forEach(function (r) {
       var w = r.when || {};
       var s = sensorInfo(sensors, w.sensor);
       if (s.value === undefined || (w.equals !== undefined && s.value !== w.equals)) return;
@@ -154,8 +174,12 @@
           delete nodes[el.id]; node = null;
         }
         if (!node) {
-          node = W.create(el, { now: new Date(), sensors: sensors || {} });
-          if (node) { node.__sig = sig; nodes[el.id] = node; }
+          var ctx0 = { now: new Date(), sensors: sensors || {}, route: lastRoute };
+          node = W.create(el, ctx0);
+          if (node) {
+            node.__sig = sig; nodes[el.id] = node;
+            W.update(node, el, ctx0);   // 立即填充真实内容，避免先闪一下占位文字（00:00 / —）
+          }
         }
         if (!node) return;
         if (!node.parentNode) container.appendChild(node);
@@ -170,9 +194,15 @@
         s.pointerEvents = el.visible === false ? 'none' : '';
         s.overflow = 'hidden';
         s.boxSizing = 'border-box';
-        var af = anchorFlex(el.anchor);
-        s.display = af.display; s.alignItems = af.alignItems; s.justifyContent = af.justifyContent;
-        s.textAlign = af.textAlign;
+        // fill = 撑满格子，保留控件自己的内部排版（不覆盖 display/对齐）；
+        // 其余锚点才改写对齐方式（编辑器与全屏走同一段代码，结果一致）
+        if ((el.anchor || 'fill') === 'fill') {
+          s.display = ''; s.alignItems = ''; s.justifyContent = ''; s.textAlign = '';
+        } else {
+          var af = anchorFlex(el.anchor);
+          s.display = af.display; s.alignItems = af.alignItems; s.justifyContent = af.justifyContent;
+          s.textAlign = af.textAlign;
+        }
         if (node.setAttribute) { node.setAttribute('data-cb-el', ''); node.setAttribute('data-cb-id', el.id); }
         var f = (window.CastboardFonts ? window.CastboardFonts.cssFor(el.font) : null) || el.font || {};
         s.fontFamily = f.family || '';
@@ -247,6 +277,7 @@
 
   window.CastboardLayoutRuntime = {
     defaults: defaults, anchors: ANCHORS, boxFor: boxFor, evaluate: evaluate,
+    cleanRules: cleanRules, exampleRules: exampleRules,
     STAGE_W: STAGE_W, STAGE_H: STAGE_H,
     create: createRuntime,
     apply: function (l, s) { return defaultRuntime().apply(l, s); },
